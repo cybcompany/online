@@ -3,6 +3,7 @@ import QRCode from 'qrcode'
 
 const fail = (message, status = 400) => Response.json({ message }, { status })
 const clean = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : ''
+const questionsOf = player => player.questions ?? (player.question ? [player.question] : [])
 const day = 86_400_000
 
 export default {
@@ -97,7 +98,7 @@ export class Room extends DurableObject {
         if (!name) return fail('Введи своє ім’я.')
         if (game.players.some(p => p.name.toLowerCase() === name.toLowerCase())) return fail('Це ім’я вже зайняте.')
         if (game.players.length >= 40) return fail('Кімната заповнена.')
-        const player = { id: crypto.randomUUID(), token: crypto.randomUUID(), name, question: '', score: 0 }
+        const player = { id: crypto.randomUUID(), token: crypto.randomUUID(), name, questions: [], score: 0 }
         game.players.push(player)
         result = { token: player.token }
       } else {
@@ -108,10 +109,12 @@ export class Room extends DurableObject {
         if (body.type === 'question' && player && game.phase === 'lobby') {
           const question = clean(body.question, 240)
           if (!question) return fail('Введи питання.')
-          player.question = question
+          const questions = questionsOf(player)
+          if (questions.length >= 20) return fail('Можна додати до 20 питань.')
+          player.questions = [...questions, question]
         } else if (body.type === 'start' && host && game.phase === 'lobby') {
-          if (game.players.length < 2 || !game.players.some(p => p.question)) return fail('Потрібні щонайменше двоє гравців і одне питання.')
-          game.rounds = game.players.filter(p => p.question).map(p => ({ question: p.question, votes: {} }))
+          if (game.players.length < 2 || !game.players.some(p => questionsOf(p).length)) return fail('Потрібні щонайменше двоє гравців і одне питання.')
+          game.rounds = game.players.flatMap(p => questionsOf(p).map(question => ({ question, votes: {} })))
           for (let i = game.rounds.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1))
             const previous = game.rounds[i]
@@ -159,8 +162,8 @@ export class Room extends DurableObject {
     return {
       host: token === game.host,
       me: me?.name,
-      myQuestion: me?.question,
-      players: game.players.map(p => ({ id: p.id, name: p.name, ready: Boolean(p.question) })),
+      myQuestions: me && questionsOf(me),
+      players: game.players.map(p => ({ id: p.id, name: p.name, questionCount: questionsOf(p).length })),
       phase: game.phase,
       index: game.index,
       total: game.rounds.length,
