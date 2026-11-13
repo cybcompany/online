@@ -1,0 +1,1 @@
+{"name":"hto-z-nas","private":true,"type":"module","scripts":{"dev":"wrangler dev","deploy":"wrangler deploy"},"dependencies":{"qrcode":"^1.5.4"},"devDependencies":{"wrangler":"^4.0.0"}}
