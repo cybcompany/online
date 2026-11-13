@@ -99,18 +99,19 @@ function render() {
     return
   }
   const { host, phase, players, index, total } = view
-  const ready = players.filter(p => p.ready).length
+  const ready = players.reduce((total, player) => total + player.questionCount, 0)
   if (phase === 'lobby') {
     screen.innerHTML = `
       <p class="kicker">${host ? 'Ведучий' : escape(view.me)}</p><h1>Кімната</h1>
       ${host ? `<section class="card invite"><div><div>Код кімнати</div><div class="code">${session.code}</div><button class="quiet" data-action="copy">Копіювати посилання</button></div>
       <img src="/api/${session.code}/qr" alt="QR-код для входу в кімнату"></section>` : `
-      <section class="card"><h2>Твоє питання</h2><form id="question">
-      <label for="prompt">Що запитаємо в компанії?</label><textarea name="question" id="prompt" maxlength="240" rows="3" placeholder="Хто з нас найімовірніше запізниться на літак?" required>${escape(view.myQuestion || '')}</textarea>
-      <button>${view.myQuestion ? 'Оновити питання' : 'Додати питання'}</button></form>
-      <p>${view.myQuestion ? 'Питання збережено. Чекаємо на старт.' : 'Можна додати одне питання до початку гри.'}</p></section>`}
-      <section class="card"><h2>Гравці · ${players.length}</h2><p>Питань додано: ${ready}</p>
-      <ul>${players.map(p => `<li>${escape(p.name)}<span>${p.ready ? '✓' : '…'}</span></li>`).join('')}</ul>
+      <section class="card"><h2>Твої питання · ${view.myQuestions.length}/20</h2>
+      ${view.myQuestions.length < 20 ? `<form id="question">
+      <label for="prompt">Що запитаємо в компанії?</label><textarea name="question" id="prompt" maxlength="240" rows="3" placeholder="Хто з нас найімовірніше запізниться на літак?" required></textarea>
+      <button>Додати питання</button></form>` : '<p>Ти вже додав 20 питань.</p>'}
+      <ol>${view.myQuestions.map(question => `<li>${escape(question)}</li>`).join('')}</ol></section>`}
+      <section class="card"><h2>Гравці · ${players.length}</h2>${host ? `<p aria-live="polite">Питань додано: <strong>${ready}</strong></p>` : ''}
+      <ul>${players.map(p => `<li>${escape(p.name)}${host ? `<span aria-label="Питань: ${p.questionCount}">${p.questionCount}</span>` : ''}</li>`).join('')}</ul>
       ${host ? `<button data-action="start" ${players.length < 2 || !ready ? 'disabled' : ''}>Почати гру</button><p>Для старту потрібно двоє гравців і хоча б одне питання.</p>` : ''}</section>`
     const textarea = screen.querySelector('textarea')
     if (textarea && draft !== undefined) textarea.value = draft
@@ -123,7 +124,13 @@ function render() {
   const label = phase === 'final' ? 'Фінал' : `Раунд ${index + 1} із ${total}`
   const heading = phase === 'vote' ? escape(view.question) : phase === 'final' ? 'Загальний подіум' : 'Подіум раунду'
   const results = [...(view.results || [])].sort((a, b) => b.score - a.score)
-  const ranks = [...new Set(results.map(result => result.score))]
+  const ranks = [...new Set(results.map(result => result.score))].slice(0, 3)
+  const podium = ranks.map((score, rank) => `
+    <li class="place place-${rank + 1}">
+      <span class="medal" aria-hidden="true">${['🏆', '🥈', '🥉'][rank]}</span>
+      <span class="winners">${results.filter(result => result.score === score).map(result => `<span>${escape(result.name)}</span>`).join('')}</span>
+      <div class="step"><b aria-label="Місце ${rank + 1}">${rank + 1}</b><span>${score} б.</span></div>
+    </li>`).join('')
   screen.innerHTML = `<p class="kicker">${label}</p><h1>${heading}</h1>` + (phase === 'vote' ? `
     <section class="card"><p>Проголосували ${view.voteCount} із ${players.length}</p>
     ${host ? '<button data-action="reveal">Завершити голосування</button>' : view.voted ?
@@ -131,7 +138,7 @@ function render() {
       `<div class="grid">${players.map(p => `<button class="option" data-action="vote" data-target="${p.id}">${escape(p.name)}</button>`).join('')}</div>`}
     </section>` : `
     <section class="card">${phase === 'results' ? `<p>${escape(view.question)}</p>` : ''}
-    ${results.length ? `<ol>${results.filter(r => ranks.indexOf(r.score) < 3).map(r => `<li><span>${['🥇','🥈','🥉'][ranks.indexOf(r.score)]} ${escape(r.name)}</span><strong>${r.score} б.</strong></li>`).join('')}</ol>` : '<p>У цьому раунді ще ніхто не проголосував.</p>'}
+    ${results.length ? `<ol class="podium" aria-label="Призові місця">${podium}</ol>` : '<p>У цьому раунді ще ніхто не проголосував.</p>'}
     ${phase === 'results' && host ? `<button data-action="next">${index + 1 === total ? 'Показати фінал' : 'Наступне питання'}</button>` : ''}
     </section>`)
 }
@@ -158,6 +165,8 @@ screen.addEventListener('submit', event => {
       await enter(fields.code, token)
     } else {
       await api(session.code + '/action', { type: 'question', question: fields.question })
+      const textarea = screen.querySelector('textarea')
+      if (textarea && textarea.value === fields.question) textarea.value = ''
       await refresh()
     }
   })
