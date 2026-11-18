@@ -140,7 +140,13 @@ function render() {
     <section class="card">${phase === 'results' ? `<p>${escape(view.question)}</p>` : ''}
     ${results.length ? `<ol class="podium" aria-label="Призові місця">${podium}</ol>` : '<p>У цьому раунді ще ніхто не проголосував.</p>'}
     ${phase === 'results' && host ? `<button data-action="next">${index + 1 === total ? 'Показати фінал' : 'Наступне питання'}</button>` : ''}
-    </section>`)
+    </section>`) + (view.submittedQuestions?.length ? `
+    <details class="card">
+      <summary>Хто задав питання</summary>
+      <ul>${view.submittedQuestions.map(({ author, question }) =>
+        `<li><span>${escape(question)}</span><span>${escape(author)}</span></li>`
+      ).join('')}</ul>
+    </details>` : '')
 }
 
 async function run(button, work) {

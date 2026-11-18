@@ -163,6 +163,9 @@ export class Room extends DurableObject {
       host: token === game.host,
       me: me?.name,
       myQuestions: me && questionsOf(me),
+      submittedQuestions: token === game.host && game.phase === 'final'
+        ? game.players.flatMap(player => questionsOf(player).map(question => ({ author: player.name, question })))
+        : undefined,
       players: game.players.map(p => ({ id: p.id, name: p.name, questionCount: questionsOf(p).length })),
       phase: game.phase,
       index: game.index,
