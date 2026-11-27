@@ -52,12 +52,8 @@ li strong{white-space:nowrap;color:var(--lime)}
 .planner-row{display:flex;gap:8px;flex-wrap:wrap}
 .planner-row input{flex:1 1 150px;min-width:0}
 .planner-row button{flex:0 0 auto}
-.date-list{display:flex;flex-wrap:wrap;gap:8px}
-.date-list:empty,#saved:empty{display:none}
-.date-chip{min-height:36px;padding:6px 12px}
+#saved:empty{display:none}
 .planner-hint,.results-head p{margin:0}
-.availability{min-inline-size:0;margin:0;padding:10px;border:1px solid var(--line);border-radius:12px}
-.availability legend{padding:0 5px;font-weight:700}
 .availability-options,.result-counts{display:flex;flex-wrap:wrap;gap:6px}
 .status-yes{--status:#a9e8a5;--status-background:#233a2c}
 .status-maybe{--status:#ffd197;--status-background:#413121}
@@ -69,3 +65,19 @@ li strong{white-space:nowrap;color:var(--lime)}
 .results-head,.planner-results li{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
 .planner-results li:last-child{border-bottom:0}
 #saved{color:var(--lime)}
+.calendar-label{margin:8px 0 0;font-size:1rem}
+.planner-calendar{width:100%;max-width:550px;padding:clamp(8px,2vw,16px);border:1px solid var(--line);border-radius:16px;background:#191624}
+.calendar-head{display:grid;grid-template-columns:40px 1fr 40px;gap:8px;align-items:center;margin-bottom:12px}
+.calendar-month{margin:0;text-align:center;font-size:1rem;text-transform:capitalize}
+.calendar-arrow{padding:0;min-height:40px;font-size:1.4rem}
+.calendar-arrow[aria-disabled=true]{opacity:.35;cursor:default;filter:none}
+.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:clamp(3px,1vw,7px);text-align:center}
+.calendar-weekdays{margin-bottom:7px;color:var(--muted);font-size:.75rem;font-weight:650}
+.calendar-day,.calendar-unavailable{min-height:40px;display:grid;place-content:center;border-radius:8px}
+.calendar-day{position:relative;padding:0;border:1px solid var(--line);background:#292237;color:inherit}
+.calendar-day[aria-pressed=true]{background:var(--lavender);border-color:var(--lavender);color:#211432}
+.calendar-day[class*="status-"]{color:var(--status);background:var(--status-background);border-color:var(--status)}
+.calendar-day small{position:absolute;top:1px;right:3px;font-size:.65rem}
+.calendar-unavailable{color:#8f879e;font-size:.88rem}
+.calendar-vote{display:grid;gap:12px;min-inline-size:0;margin:0;padding:0;border:0}
+.calendar-vote legend{padding:0;margin-bottom:8px;font-weight:700}
