@@ -54,18 +54,15 @@ li strong{white-space:nowrap;color:var(--lime)}
 .planner-row button{flex:0 0 auto}
 #saved:empty{display:none}
 .planner-hint,.results-head p{margin:0}
-.availability-options,.result-counts{display:flex;flex-wrap:wrap;gap:6px}
+.availability-options{display:flex;flex-wrap:wrap;gap:6px}
 .status-yes{--status:#a9e8a5;--status-background:#233a2c}
 .status-maybe{--status:#ffd197;--status-background:#413121}
 .status-no{--status:#ffaeb9;--status-background:#452631}
 .availability-options label{display:flex;align-items:center;gap:5px;padding:8px;border:1px solid var(--line);border-radius:8px;color:var(--status);cursor:pointer}
 .availability-options label:has(input:checked){border-color:var(--status);background:var(--status-background)}
 .availability-options input{width:auto;margin:0;accent-color:var(--status)}
-.result-counts span{padding:3px 8px;border-radius:6px;background:var(--status-background);color:var(--status);font-size:.87rem}
-.results-head,.planner-results li{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
-.planner-results li:last-child{border-bottom:0}
+.results-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
 #saved{color:var(--lime)}
-.calendar-label{margin:8px 0 0;font-size:1rem}
 .planner-calendar{width:100%;max-width:550px;padding:clamp(8px,2vw,16px);border:1px solid var(--line);border-radius:16px;background:#191624}
 .calendar-head{display:grid;grid-template-columns:40px 1fr 40px;gap:8px;align-items:center;margin-bottom:12px}
 .calendar-month{margin:0;text-align:center;font-size:1rem;text-transform:capitalize}
@@ -73,11 +70,32 @@ li strong{white-space:nowrap;color:var(--lime)}
 .calendar-arrow[aria-disabled=true]{opacity:.35;cursor:default;filter:none}
 .calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:clamp(3px,1vw,7px);text-align:center}
 .calendar-weekdays{margin-bottom:7px;color:var(--muted);font-size:.75rem;font-weight:650}
-.calendar-day,.calendar-unavailable{min-height:40px;display:grid;place-content:center;border-radius:8px}
+.calendar-day{min-height:40px;display:grid;place-content:center;border-radius:8px}
 .calendar-day{position:relative;padding:0;border:1px solid var(--line);background:#292237;color:inherit}
 .calendar-day[aria-pressed=true]{background:var(--lavender);border-color:var(--lavender);color:#211432}
 .calendar-day[class*="status-"]{color:var(--status);background:var(--status-background);border-color:var(--status)}
 .calendar-day small{position:absolute;top:1px;right:3px;font-size:.65rem}
-.calendar-unavailable{color:#8f879e;font-size:.88rem}
 .calendar-vote{display:grid;gap:12px;min-inline-size:0;margin:0;padding:0;border:0}
 .calendar-vote legend{padding:0;margin-bottom:8px;font-weight:700}
+#vote-calendar .calendar-day{touch-action:none;user-select:none}
+.result-hint{margin:12px 0}
+.results-calendar{max-width:none}
+.results-calendar .calendar-day{min-height:54px;padding:4px 2px 7px;align-content:center}
+.results-calendar .calendar-day[data-score=some]{background:#233a2c;border-color:#608462}
+.results-calendar .calendar-day[data-score=all]{background:#a9e8a5;border-color:#a9e8a5;color:#15251a}
+.results-calendar .calendar-day[aria-pressed=true]{outline:2px solid var(--lavender);outline-offset:1px}
+.calendar-count{font-size:.7rem;font-variant-numeric:tabular-nums}
+.calendar-bar{position:absolute;inset:auto 3px 4px;display:flex;height:3px;border-radius:99px;overflow:hidden}
+.calendar-bar i{background:var(--status)}
+.results-calendar .calendar-day[data-score=all] .calendar-bar i{background:#376942}
+.results-details{margin-top:18px}
+.results-details h3{margin:0 0 12px;font-size:1rem}
+.results-details p{margin-bottom:0}
+.result-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:8px}
+.result-group{padding:10px 12px;border-radius:10px;background:var(--status-background);color:var(--status)}
+.result-group h4{display:flex;justify-content:space-between;gap:8px;margin:0}
+.result-group ul{margin:8px 0 0}
+.result-group li{display:block;padding:4px 0;border:0;font-size:.9rem;color:#f8f4ff}
+.results-legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-bottom:10px}
+.results-legend span{display:inline-flex;gap:5px;align-items:center;color:var(--status);font-size:.82rem}
+.results-legend span::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--status)}

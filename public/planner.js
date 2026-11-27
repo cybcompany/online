@@ -34,9 +34,8 @@ const weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд']
 const statusLabels = Object.fromEntries(statuses)
 const statusMarks = { yes: '✓', maybe: '~', no: '−' }
 
-function mountCalendar(element, initialMonth, getDay, onSelect, bounds = ['0000-01', '9999-12']) {
+function mountCalendar(element, initialMonth, getDay, onSelect, { paint = false } = {}) {
   let month = initialMonth
-  const [firstMonth, lastMonth] = bounds
   element.innerHTML = `
     <div class="calendar-head">
       <button type="button" class="quiet calendar-arrow" data-step="-1" aria-label="Попередній місяць">‹</button>
@@ -53,8 +52,8 @@ function mountCalendar(element, initialMonth, getDay, onSelect, bounds = ['0000-
   function render() {
     const first = new Date(month + '-01T00:00:00Z')
     title.textContent = monthFormatter.format(first)
-    previous.setAttribute('aria-disabled', String(month <= firstMonth))
-    next.setAttribute('aria-disabled', String(month >= lastMonth))
+    previous.setAttribute('aria-disabled', String(month === '0000-01'))
+    next.setAttribute('aria-disabled', String(month === '9999-12'))
     const offset = (first.getUTCDay() + 6) % 7
     const end = new Date(first)
     end.setUTCMonth(end.getUTCMonth() + 1, 0)
@@ -62,16 +61,23 @@ function mountCalendar(element, initialMonth, getDay, onSelect, bounds = ['0000-
       const day = index - offset + 1
       if (day < 1 || day > end.getUTCDate()) return '<span aria-hidden="true"></span>'
       const date = month + '-' + String(day).padStart(2, '0')
-      const state = getDay(date)
-      if (!state) return `<span class="calendar-unavailable" aria-hidden="true">${day}</span>`
-      const { selected, status } = state
-      const label = formatDate(date) + (status ? ', ' + statusLabels[status] : '')
+      const { selected, status, summary } = getDay(date)
+      const label = formatDate(date) + (summary
+        ? statuses.map(([key, name]) => `, ${name}: ${summary[key]}`).join('')
+        : ', ' + statusLabels[status ?? 'no'])
+      const total = summary ? summary.yes + summary.maybe + summary.no : 0
       return `<button type="button" class="calendar-day ${status ? 'status-' + status : ''}" data-day="${date}"
+        ${summary?.yes ? `data-score="${summary.yes === total ? 'all' : 'some'}"` : ''}
         aria-label="${label}" ${selected === undefined ? '' : `aria-pressed="${selected}"`}>
-        <span>${day}</span>${status ? `<small aria-hidden="true">${statusMarks[status]}</small>` : ''}</button>`
+        <span>${day}</span>${status ? `<small aria-hidden="true">${statusMarks[status]}</small>` : ''}
+        ${total ? `<b class="calendar-count" aria-hidden="true">${summary.yes}/${total}</b>
+          <span class="calendar-bar" aria-hidden="true">${statuses.map(([key]) => `<i class="status-${key}" style="flex:${summary[key]}"></i>`).join('')}</span>` : ''}
+      </button>`
     })
+    const focusedDay = days.contains(document.activeElement) ? document.activeElement.dataset.day : null
     days.setAttribute('aria-label', title.textContent)
     days.innerHTML = cells.join('')
+    if (focusedDay) days.querySelector(`[data-day="${focusedDay}"]`)?.focus({ preventScroll: true })
   }
 
   element.addEventListener('click', event => {
@@ -82,13 +88,44 @@ function mountCalendar(element, initialMonth, getDay, onSelect, bounds = ['0000-
       date.setUTCMonth(date.getUTCMonth() + Number(button.dataset.step))
       month = date.toISOString().slice(0, 7)
       render()
-    } else if (button.dataset.day) {
-      onSelect(button.dataset.day)
+    } else if (button.dataset.day && (!paint || event.detail === 0)) {
+      onSelect([button.dataset.day])
       render()
       days.querySelector(`[data-day="${button.dataset.day}"]`).focus()
     }
   })
+  if (paint) {
+    let pointer
+    let lastDate
+    days.addEventListener('pointerdown', event => {
+      const button = event.target.closest('[data-day]')
+      if (!event.isPrimary || event.button !== 0 || !button || button.disabled) return
+      event.preventDefault()
+      pointer = event.pointerId
+      lastDate = button.dataset.day
+      days.setPointerCapture(pointer)
+      onSelect([lastDate])
+      render()
+      days.querySelector(`[data-day="${lastDate}"]`).focus({ preventScroll: true })
+    })
+    days.addEventListener('pointermove', event => {
+      if (event.pointerId !== pointer) return
+      const button = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-day]')
+      if (!button || !days.contains(button) || button.dataset.day === lastDate) return
+      const date = button.dataset.day
+      const [first, last] = [lastDate, date].sort()
+      const range = [...days.querySelectorAll('[data-day]')].map(cell => cell.dataset.day)
+        .filter(day => day >= first && day <= last)
+      lastDate = date
+      onSelect(range)
+      render()
+    })
+    days.addEventListener('lostpointercapture', event => {
+      if (event.pointerId === pointer) pointer = undefined
+    })
+  }
   render()
+  return render
 }
 
 function currentMonth() {
@@ -104,44 +141,66 @@ function renderCreate() {
       <form id="create-event">
         <label for="title">Назва події</label>
         <input id="title" name="title" maxlength="100" required placeholder="Наприклад, вечеря з друзями">
-        <h3 class="calendar-label">Запропоновані дати</h3>
-        <p class="planner-hint">Натискай на дні в календарі, щоб вибрати або прибрати їх.</p>
-        <div id="event-calendar" class="planner-calendar" role="group" aria-label="Календар запропонованих дат"></div>
-        <p id="date-count" class="planner-hint" role="status">Вибрано 0 із 31</p>
         <button type="submit">Створити подію</button>
       </form>
     </section>`
-  const dates = new Set()
-  const calendar = document.querySelector('#event-calendar')
-  const count = document.querySelector('#date-count')
-  mountCalendar(calendar, currentMonth(), date => ({ selected: dates.has(date) }), date => {
-    error.textContent = ''
-    if (dates.has(date)) dates.delete(date)
-    else if (dates.size < 31) dates.add(date)
-    else error.textContent = 'Можна вибрати до 31 дати.'
-    count.textContent = 'Вибрано ' + dates.size + ' із 31'
-  })
   document.querySelector('#create-event').addEventListener('submit', event => {
     event.preventDefault()
     run(event.submitter, async () => {
-      if (!dates.size) {
-        calendar.querySelector('[data-day]').focus()
-        throw new Error('Вибери хоча б один день у календарі.')
-      }
       const title = event.target.elements.title.value
-      const created = await api({ title, dates: [...dates] })
+      const created = await api({ title })
       localStorage.setItem(storageKey(created.id), created.token)
       location.assign('/planner?event=' + created.id)
     })
   })
 }
 
-function renderResults(data) {
-  document.querySelector('#response-count').textContent = 'Відповідей: ' + data.responseCount
-  document.querySelector('#results').innerHTML = data.results.map(result => `
-    <li><span>${formatDate(result.date)}</span><div class="result-counts">
-      ${statuses.map(([key, label]) => `<span class="status-${key}" aria-label="${label}: ${result[key]}">${label} <b>${result[key]}</b></span>`).join('')}
-    </div></li>`).join('')
+function mountResults(initialData) {
+  const calendar = document.querySelector('#results-calendar')
+  const details = document.querySelector('#results-details')
+  const count = document.querySelector('#response-count')
+  let participants = initialData.participants
+  let selectedDate
+
+  function groupsFor(date) {
+    const groups = { yes: [], maybe: [], no: [] }
+    for (const person of participants) groups[person.choices[date] ?? 'no'].push(person.name)
+    return groups
+  }
+
+  function renderDetails() {
+    if (!participants.length) {
+      details.innerHTML = '<p>Поки що ніхто не зберіг доступність.</p>'
+      return
+    }
+    if (!selectedDate) {
+      details.innerHTML = '<p>Натисни на день, щоб побачити відповіді за іменами.</p>'
+      return
+    }
+    const groups = groupsFor(selectedDate)
+    details.innerHTML = `<h3>${formatDate(selectedDate)}</h3><div class="result-groups">
+      ${statuses.map(([key, label]) => `<section class="result-group status-${key}">
+        <h4>${label} <span>${groups[key].length}</span></h4>
+        ${groups[key].length ? `<ul>${groups[key].map(name => `<li>${escape(name)}</li>`).join('')}</ul>` : ''}
+      </section>`).join('')}
+    </div>`
+  }
+
+  const refreshCalendar = mountCalendar(calendar, currentMonth(), date => {
+    const groups = groupsFor(date)
+    const summary = Object.fromEntries(statuses.map(([key]) => [key, groups[key].length]))
+    return { summary, selected: selectedDate === date }
+  }, ([date]) => {
+    selectedDate = date
+    renderDetails()
+  })
+
+  return data => {
+    participants = data.participants
+    count.textContent = 'Відповідей: ' + participants.length
+    refreshCalendar()
+    renderDetails()
+  }
 }
 
 function renderEvent(data) {
@@ -162,7 +221,7 @@ function renderEvent(data) {
         <input id="name" name="name" maxlength="50" autocomplete="given-name" required value="${escape(data.ownVote?.name ?? '')}">
         <fieldset class="calendar-vote">
           <legend>Доступність</legend>
-          <p class="planner-hint">Вибери статус, а потім натисни на потрібні дні. Пропущені дати зарахуються як «Не можу».</p>
+          <p class="planner-hint">Вибери статус і проведи по датах пальцем або мишею. Можна також натискати на окремі дні. Пропущені дати зарахуються як «Не можу».</p>
           <div class="availability-options">${statuses.map(([key, label]) => `
             <label class="status-${key}">
               <input type="radio" name="status" value="${key}" ${key === 'yes' ? 'checked' : ''}>
@@ -177,7 +236,12 @@ function renderEvent(data) {
     <section class="card">
       <div class="results-head"><div><h2>Підсумки</h2><p id="response-count" aria-live="polite"></p></div>
       <button class="quiet" id="refresh-results">Оновити підсумки</button></div>
-      <ul id="results" class="planner-results"></ul>
+      <p class="result-hint">Число в клітинці показує, скільки учасників можуть. Натисни на день, щоб побачити імена.</p>
+      <div class="results-legend" aria-label="Кольори відповідей">
+        ${statuses.map(([key, label]) => `<span class="status-${key}">${label}</span>`).join('')}
+      </div>
+      <div id="results-calendar" class="planner-calendar results-calendar" role="group" aria-label="Календар результатів"></div>
+      <div id="results-details" class="results-details" aria-live="polite"></div>
     </section>`
   if (data.isHost) {
     const link = document.querySelector('#invite-link')
@@ -191,21 +255,24 @@ function renderEvent(data) {
       })
     })
   }
+  const renderResults = mountResults(data)
   renderResults(data)
 
   const voteForm = document.querySelector('#vote')
   const refreshButton = document.querySelector('#refresh-results')
   const saved = document.querySelector('#saved')
   const availability = voteForm.querySelector('.calendar-vote')
-  const choices = new Map(data.dates.map((date, index) => [date, data.ownVote?.choices[index] ?? 'no']))
-  const firstMonth = data.dates[0].slice(0, 7)
-  const lastMonth = data.dates.at(-1).slice(0, 7)
-  mountCalendar(document.querySelector('#vote-calendar'), firstMonth, date => {
-    if (choices.has(date)) return { status: choices.get(date) }
-  }, date => {
-    choices.set(date, voteForm.elements.status.value)
+  const choices = new Map(Object.entries(data.ownVote?.choices ?? {}))
+  mountCalendar(document.querySelector('#vote-calendar'), currentMonth(), date => ({
+    status: choices.get(date)
+  }), dates => {
+    const status = voteForm.elements.status.value
+    for (const date of dates) {
+      if (status === 'no') choices.delete(date)
+      else choices.set(date, status)
+    }
     saved.textContent = ''
-  }, [firstMonth, lastMonth])
+  }, { paint: true })
   voteForm.addEventListener('input', () => { saved.textContent = '' })
   voteForm.addEventListener('submit', event => {
     event.preventDefault()
@@ -221,7 +288,7 @@ function renderEvent(data) {
       availability.disabled = true
       refreshButton.disabled = true
       try {
-        renderResults(await api({ name: fields.get('name'), choices: data.dates.map(date => choices.get(date)) }))
+        renderResults(await api({ name: fields.get('name'), choices: Object.fromEntries(choices) }))
         button.textContent = 'Оновити відповідь'
         saved.textContent = 'Відповідь збережено.'
       } finally {
