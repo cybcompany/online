@@ -43,3 +43,29 @@ li strong{white-space:nowrap;color:var(--lime)}
 .step b{font-size:clamp(1.55rem,6vw,3.15rem);line-height:1}
 @keyframes podium-in{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){.place{animation:none}}
+.hub-link{display:block;color:inherit;text-decoration:none;transition:border-color .2s,background .2s}
+.hub-link:hover{border-color:var(--lavender);background:#30273f}
+.hub-link p{margin:0}
+.hub-icon{display:grid;place-items:center;width:48px;height:48px;margin-bottom:24px;border-radius:14px;background:var(--lavender);color:#211432;font-size:1.5rem;font-weight:850}
+.hub-link:last-child .hub-icon{background:var(--lime)}
+.header-link{color:var(--lavender);font-weight:650;text-underline-offset:4px}
+.planner-row{display:flex;gap:8px;flex-wrap:wrap}
+.planner-row input{flex:1 1 150px;min-width:0}
+.planner-row button{flex:0 0 auto}
+.date-list{display:flex;flex-wrap:wrap;gap:8px}
+.date-list:empty,#saved:empty{display:none}
+.date-chip{min-height:36px;padding:6px 12px}
+.planner-hint,.results-head p{margin:0}
+.availability{min-inline-size:0;margin:0;padding:10px;border:1px solid var(--line);border-radius:12px}
+.availability legend{padding:0 5px;font-weight:700}
+.availability-options,.result-counts{display:flex;flex-wrap:wrap;gap:6px}
+.status-yes{--status:#a9e8a5;--status-background:#233a2c}
+.status-maybe{--status:#ffd197;--status-background:#413121}
+.status-no{--status:#ffaeb9;--status-background:#452631}
+.availability-options label{display:flex;align-items:center;gap:5px;padding:8px;border:1px solid var(--line);border-radius:8px;color:var(--status);cursor:pointer}
+.availability-options label:has(input:checked){border-color:var(--status);background:var(--status-background)}
+.availability-options input{width:auto;margin:0;accent-color:var(--status)}
+.result-counts span{padding:3px 8px;border-radius:6px;background:var(--status-background);color:var(--status);font-size:.87rem}
+.results-head,.planner-results li{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.planner-results li:last-child{border-bottom:0}
+#saved{color:var(--lime)}
