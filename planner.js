@@ -1,5 +1,5 @@
 const retention = 3 * 86_400_000
-const statuses = ['yes', 'maybe', 'no']
+const votePrefix = 'vote:'
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
 const json = (data, status = 200) => Response.json(data, {
   status, headers: { 'Cache-Control': 'no-store' }
@@ -23,7 +23,7 @@ async function readBody(request) {
       const { done, value } = await reader.read()
       if (done) return JSON.parse(raw + decoder.decode())
       size += value.length
-      if (size > 4096) {
+      if (size > 16_384) {
         await reader.cancel()
         return null
       }
@@ -34,17 +34,25 @@ async function readBody(request) {
   }
 }
 
-function view(event, token) {
-  const votes = Object.values(event.votes)
-  const results = event.dates.map((date, index) => {
-    const counts = { yes: 0, maybe: 0, no: 0 }
-    for (const vote of votes) counts[vote.choices[index]]++
-    return { date, ...counts }
-  })
+async function readVotes(storage, event) {
+  const votes = new Map(Object.entries(event.votes ?? {}).map(([key, vote]) => {
+    const choices = Object.fromEntries(event.dates.flatMap((date, index) => {
+      const status = vote.choices[index]
+      return status === 'yes' || status === 'maybe' ? [[date, status]] : []
+    }))
+    return [key, { name: vote.name, choices }]
+  }))
+  for (const [key, vote] of await storage.list({ prefix: votePrefix })) {
+    votes.set(key.slice(votePrefix.length), vote)
+  }
+  return votes
+}
+
+function view(event, token, votes) {
   return {
-    title: event.title, dates: event.dates, expiresAt: event.expiresAt,
-    isHost: token === event.host, ownVote: event.votes[token] ?? null,
-    responseCount: votes.length, results
+    title: event.title, expiresAt: event.expiresAt,
+    isHost: token === event.host, ownVote: votes.get(token) ?? null,
+    participants: [...votes.values()]
   }
 }
 
@@ -55,7 +63,7 @@ export async function handlePlanner(ctx, request, url) {
   if (action === 'event' && request.method === 'GET') {
     const event = await ctx.storage.get('event')
     if (!event || event.expiresAt <= Date.now()) return fail('Подію не знайдено або минуло 3 доби.', 404)
-    return json(view(event, uuid.test(token) ? token : ''))
+    return json(view(event, token, await readVotes(ctx.storage, event)))
   }
   if (request.method !== 'POST') return fail('Метод недоступний.', 405)
   const body = await readBody(request)
@@ -64,14 +72,10 @@ export async function handlePlanner(ctx, request, url) {
   if (action === 'create') {
     const title = typeof body.title === 'string' ? body.title.trim() : ''
     if (!title || title.length > 100) return fail('Введи назву до 100 символів.')
-    if (!Array.isArray(body.dates) || body.dates.length < 1 || body.dates.length > 31 || !body.dates.every(validDate)) {
-      return fail('Додай від 1 до 31 коректної дати.')
-    }
-    const dates = [...new Set(body.dates)].sort()
     const host = crypto.randomUUID()
     const expiresAt = Date.now() + retention
     await ctx.storage.transaction(async storage => {
-      await storage.put('event', { title, dates, host, expiresAt, votes: {} })
+      await storage.put('event', { title, host, expiresAt })
       await storage.setAlarm(expiresAt)
     })
     return json({ id, token: host }, 201)
@@ -80,17 +84,25 @@ export async function handlePlanner(ctx, request, url) {
   if (!uuid.test(token)) return fail('Не вдалося визначити учасника.', 403)
   const name = typeof body.name === 'string' ? body.name.trim() : ''
   if (!name || name.length > 50) return fail('Введи ім’я до 50 символів.')
+  if (!body.choices || typeof body.choices !== 'object' || Array.isArray(body.choices)) {
+    return fail('Перевір доступність у календарі.')
+  }
+  const choices = Object.entries(body.choices)
+  if (choices.length > 366) return fail('Можна відмітити до 366 днів в одній відповіді.')
+  if (!choices.every(([date, status]) => validDate(date) && (status === 'yes' || status === 'maybe'))) {
+    return fail('Перевір доступність у календарі.')
+  }
   return ctx.storage.transaction(async storage => {
     const event = await storage.get('event')
     if (!event || event.expiresAt <= Date.now()) return fail('Подію не знайдено або минуло 3 доби.', 404)
-    if (!Array.isArray(body.choices) || body.choices.length !== event.dates.length ||
-        !body.choices.every(choice => statuses.includes(choice))) return fail('Перевір відповіді для всіх дат.')
-    if (!event.votes[token] && token !== event.host &&
-        Object.keys(event.votes).filter(key => key !== event.host).length >= 100) {
+    const votes = await readVotes(storage, event)
+    const guests = votes.size - Number(votes.has(event.host))
+    if (!votes.has(token) && token !== event.host && guests >= 100) {
       return fail('Подія досягла ліміту в 100 гостей.', 409)
     }
-    event.votes[token] = { name, choices: body.choices }
-    await storage.put('event', event)
-    return json(view(event, token))
+    const vote = { name, choices: Object.fromEntries(choices) }
+    await storage.put(votePrefix + token, vote)
+    votes.set(token, vote)
+    return json(view(event, token, votes))
   })
 }
