@@ -1,14 +1,31 @@
 import { DurableObject } from 'cloudflare:workers'
 import QRCode from 'qrcode'
+import { handlePlanner } from './planner.js'
 
 const fail = (message, status = 400) => Response.json({ message }, { status })
 const clean = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : ''
 const questionsOf = player => player.questions ?? (player.question ? [player.question] : [])
+const submittedQuestions = game => game.players.flatMap(player =>
+  questionsOf(player).map(question => ({ author: player.name, question }))
+)
 const day = 86_400_000
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url)
+    if (url.pathname === '/api/recover-162444') {
+      const secret = env.ROOM_RECOVERY_TOKEN
+      if (!secret || request.method !== 'GET' || request.headers.get('Authorization') !== 'Bearer ' + secret) {
+        return fail('Невідомий запит.', 404)
+      }
+      return env.ROOMS.getByName('162444').fetch(new Request(url.origin + '/recover'))
+    }
+    const planner = url.pathname.match(/^\/api\/planner(?:\/([a-f0-9-]{36}))?$/)
+    if (planner) {
+      const id = planner[1] ?? crypto.randomUUID()
+      const action = planner[1] ? 'event' : 'create'
+      return env.ROOMS.getByName('planner:' + id).fetch(new Request(url.origin + '/planner/' + action + '/' + id, request))
+    }
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request)
     if (url.pathname === '/api/create' && request.method === 'POST') {
       for (let attempt = 0; attempt < 8; attempt++) {
@@ -24,7 +41,7 @@ export default {
     const match = url.pathname.match(/^\/api\/(\d{6})\/(join|action|live|state|qr)$/)
     if (!match) return fail('Невідомий запит.', 404)
     if (match[2] === 'qr' && request.method === 'GET') {
-      const { modules } = QRCode.create(url.origin + '/?room=' + match[1])
+      const { modules } = QRCode.create(url.origin + '/games?room=' + match[1])
       const size = modules.size + 8
       const cells = []
       for (let row = 0; row < modules.size; row++) {
@@ -42,7 +59,15 @@ export default {
 export class Room extends DurableObject {
   async fetch(request) {
     const url = new URL(request.url)
+    if (url.pathname.startsWith('/planner/')) return handlePlanner(this.ctx, request, url)
     const action = url.pathname.slice(1)
+    if (action === 'recover') {
+      const game = await this.ctx.storage.get('game')
+      return Response.json(game ? { questions: submittedQuestions(game) } : { message: 'Запис game відсутній.' }, {
+        status: game ? 200 : 404,
+        headers: { 'Cache-Control': 'no-store' }
+      })
+    }
     if (action === 'live') {
       if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return fail('Потрібне WebSocket-з’єднання.', 426)
       if (!(await this.ctx.storage.get('game'))) return fail('Кімнату не знайдено.', 404)
@@ -164,7 +189,7 @@ export class Room extends DurableObject {
       me: me?.name,
       myQuestions: me && questionsOf(me),
       submittedQuestions: token === game.host && game.phase === 'final'
-        ? game.players.flatMap(player => questionsOf(player).map(question => ({ author: player.name, question })))
+        ? submittedQuestions(game)
         : undefined,
       players: game.players.map(p => ({ id: p.id, name: p.name, questionCount: questionsOf(p).length })),
       phase: game.phase,

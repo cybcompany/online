@@ -28,7 +28,7 @@ async function api(path, body) {
 function enter(code, token) {
   session = { code, token }
   sessionStorage.setItem('game', JSON.stringify(session))
-  history.replaceState(null, '', '/?room=' + code)
+  history.replaceState(null, '', '/games?room=' + code)
   connect()
   return refresh()
 }
@@ -72,7 +72,7 @@ function reset(home) {
     socket.close()
   }
   sessionStorage.removeItem('game')
-  if (home) location.assign('/')
+  if (home) location.assign('/games')
   else render()
 }
 
