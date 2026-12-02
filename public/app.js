@@ -182,15 +182,12 @@ screen.addEventListener('submit', event => {
     } else if (poker) {
       if (form.id === 'poker-start') {
         await api(session.code + '/action', { type: 'start', budget: Number(fields.budget) })
-      } else if (form.id === 'poker-bet') {
-        const { balance } = view.players.find(player => player.id === view.me)
-        await api(session.code + '/action', { type: 'bet', amount: Number(fields.amount), hand: view.hand, balance })
-        const amount = screen.querySelector('#amount')
-        if (amount?.value === fields.amount) amount.value = ''
+      } else if (form.id === 'poker-raise') {
+        const { hand, street, price } = view
+        await api(session.code + '/action', { type: 'raise', target: Number(fields.target), hand, street, price })
       } else if (form.id === 'poker-award') {
-        await api(session.code + '/action', { type: 'award', winner: fields.winner, hand: view.hand, pot: view.pot })
-        const winner = screen.querySelector('#winner')
-        if (winner?.value === fields.winner) winner.value = ''
+        const { hand, street, pot } = view
+        await api(session.code + '/action', { type: 'award', winner: fields.winner, hand, street, pot })
       }
       await refresh()
     } else {
@@ -213,8 +210,9 @@ screen.addEventListener('click', event => {
     } else if (type === 'copy') {
       await navigator.clipboard.writeText(location.href)
       button.textContent = 'Посилання скопійовано'
-    } else if (type === 'refund' && poker) {
-      await api(session.code + '/action', { type, hand: view.hand, pot: view.pot })
+    } else if (poker) {
+      const { hand, street, pot, price } = view
+      await api(session.code + '/action', { type, hand, street, pot, price })
       await refresh()
     } else {
       await api(session.code + '/action', { type, target: button.dataset.target, index: view.index })

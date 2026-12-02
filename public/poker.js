@@ -26,7 +26,10 @@ export function renderPoker(screen, session, view, roomParam, escape) {
     return
   }
 
-  const fields = [...screen.querySelectorAll('input, select')].map(field => ({
+  const round = session.code + '/' + view.phase + '/' + view.hand + '/' + view.street
+  const previousFields = screen.dataset.round === round ? screen.querySelectorAll('input, select') : []
+  screen.dataset.round = round
+  const fields = [...previousFields].map(field => ({
     id: field.id, value: field.value, focused: field === document.activeElement
   }))
   const { host, players, pot, hand, lastResult } = view
@@ -47,39 +50,60 @@ export function renderPoker(screen, session, view, roomParam, escape) {
           ${players.length < 2 ? '<p>Для старту потрібно щонайменше двоє гравців.</p>' : ''}
         </form>` : '<p>Чекаємо, поки ведучий почне гру.</p>'}</section>`
   } else {
+    const due = view.price - me.streetStake
+    const canAct = me.balance > 0 && !me.folded && !me.acted && !view.complete
+    const winners = players.filter(player => !player.folded && (player.balance || player.stake))
     screen.innerHTML = `
-      <p class="kicker">Покер · Роздача ${hand}</p><h1>Банк · ${chips.format(pot)}</h1>
+      <p class="kicker">Покер · Роздача ${hand} · Коло ${view.street}</p>
+      <h1>Банк · ${chips.format(pot)}</h1>
       ${lastResult ? `<p>${lastResult.winner
         ? `${escape(lastResult.winner)} отримує ${chips.format(lastResult.amount)} фішок.`
         : `Ставки на ${chips.format(lastResult.amount)} фішок повернено.`}</p>` : ''}
-      <div class="grid">
-        <section class="card"><h2>Твій баланс · ${chips.format(me.balance)}</h2>
-        ${me.balance ? `<form id="poker-bet">
-          <label for="amount">Сума ставки</label>
-          <input id="amount" name="amount" type="number" inputmode="numeric" min="1" max="${me.balance}" step="1" required>
-          <button>Зробити ставку</button>
-        </form>` : '<p>У тебе немає фішок для ставки.</p>'}</section>
-        ${host && pot ? `<section class="card"><h2>Завершити роздачу</h2>
-        <form id="poker-award">
-          <label for="winner">Переможець</label>
-          <select id="winner" name="winner" required>
-            <option value="">Обери гравця</option>
-            ${players.map(player => `<option value="${player.id}">${escape(player.name)}</option>`).join('')}
-          </select>
-          <button>Віддати банк</button>
-          <button type="button" class="quiet" data-action="refund">Повернути ставки</button>
-        </form></section>` : ''}
-      </div>
-      <section class="card"><h2>Баланси гравців</h2>
-        <ul>${players.map(player => `<li><span>${escape(player.name)}${player === me ? ' (ти)' : ''}</span>
-          <span><strong>${chips.format(player.balance)}</strong> · ставка ${chips.format(player.stake)}</span></li>`).join('')}</ul>
-      </section>`
+      <section class="card">
+        <h2>Твій баланс · ${chips.format(me.balance)}</h2>
+        <p>Ставка за столом <strong>${chips.format(view.price)}</strong> · Ти вніс цього кола <strong>${chips.format(me.streetStake)}</strong></p>
+        ${canAct ? `
+          <div class="poker-actions">
+            ${due > 0 ? `<button data-action="call">Кол · ${chips.format(due)}</button>`
+              : '<button data-action="check">Чек</button>'}
+            <button class="quiet" data-action="fold">Фолд</button>
+          </div>
+          ${view.maxRaiseTo > view.price ? `<form id="poker-raise" class="poker-raise poker-bet-form">
+            <label for="target">${view.price ? 'Підняти ставку до' : 'Поставити'} · ${chips.format(view.price + 1)}–${chips.format(view.maxRaiseTo)}</label>
+            <input id="target" name="target" type="number" inputmode="numeric" value="${view.price + 1}" min="${view.price + 1}" max="${view.maxRaiseTo}" step="1" required>
+            <button>${view.price ? 'Рейз' : 'Ставка'}</button>
+          </form>` : ''}
+        ` : `<p>${me.folded ? 'Ти вийшов із цієї роздачі.' : view.complete ? 'Коло ставок завершено.'
+          : !me.balance ? 'У тебе немає фішок для ставки.' : 'Чекаємо на дії інших гравців.'}</p>`}
+      </section>
+      <section class="card"><h2>Гравці</h2>
+        <ul>${players.map(player => `<li>
+          <span>${escape(player.name)}${player === me ? ' (ти)' : ''}${player.folded ? ' · фолд'
+            : !player.balance ? (player.stake ? ' · ол-ін' : ' · поза роздачею') : ''}</span>
+          <span><strong>${chips.format(player.balance)}</strong> · внесок ${chips.format(player.stake)}</span></li>`).join('')}</ul>
+      </section>
+      ${host ? `<section class="card"><h2>Керування роздачею</h2>
+        ${view.canAdvance ? '<button class="quiet" data-action="next-street">Наступне коло ставок</button>' : ''}
+        ${view.complete && winners.length ? `<form id="poker-award" class="poker-raise">
+          ${winners.length === 1 ? `<input type="hidden" name="winner" value="${winners[0].id}">` : `
+            <label for="winner">Переможець</label>
+            <select id="winner" name="winner" required>
+              <option value="">Обери гравця</option>
+              ${winners.map(player => `<option value="${player.id}">${escape(player.name)}</option>`).join('')}
+            </select>`}
+          <button>${pot ? (winners.length === 1 ? 'Віддати банк · ' + escape(winners[0].name) : 'Віддати банк') : 'Нова роздача'}</button>
+        </form>` : ''}
+        <button class="quiet poker-refund" data-action="refund">${pot ? 'Скасувати роздачу й повернути ставки' : 'Скасувати роздачу'}</button>
+      </section>` : ''}`
   }
 
   for (const { id, value, focused } of fields) {
+    if (!id) continue
     const field = screen.querySelector('#' + id)
     if (!field) continue
-    field.value = value
+    if (field.id !== 'target' || (Number(value) >= Number(field.min) && Number(value) <= Number(field.max))) {
+      field.value = value
+    }
     if (focused) field.focus({ preventScroll: true })
   }
 }
