@@ -27,10 +27,12 @@ export function renderPoker(screen, session, view, roomParam, escape) {
   }
 
   const round = session.code + '/' + view.phase + '/' + view.hand + '/' + view.street
-  const previousFields = screen.dataset.round === round ? screen.querySelectorAll('input, select') : []
+  const sameRound = screen.dataset.round === round
+  const editingStakes = sameRound && screen.querySelector('#edit-stakes')?.open
+  const previousFields = sameRound ? screen.querySelectorAll('input, select') : []
   screen.dataset.round = round
   const fields = [...previousFields].map(field => ({
-    id: field.id, value: field.value, focused: field === document.activeElement
+    id: field.id, value: field.value, original: field.defaultValue, focused: field === document.activeElement
   }))
   const { host, players, pot, hand, lastResult } = view
   const me = players.find(player => player.id === view.me)
@@ -73,7 +75,7 @@ export function renderPoker(screen, session, view, roomParam, escape) {
             <input id="target" name="target" type="number" inputmode="numeric" value="${view.price + 1}" min="${view.price + 1}" max="${view.maxRaiseTo}" step="1" required>
             <button>${view.price ? 'Рейз' : 'Ставка'}</button>
           </form>` : ''}
-        ` : `<p>${me.folded ? 'Ти вийшов із цієї роздачі.' : view.complete ? 'Коло ставок завершено.'
+        ` : `<p>${me.folded ? 'Ти вийшов із цієї роздачі.' : view.roundClosed ? 'Ведучий завершив раунд.' : view.complete ? 'Коло ставок завершено.'
           : !me.balance ? 'У тебе немає фішок для ставки.' : 'Чекаємо на дії інших гравців.'}</p>`}
       </section>
       <section class="card"><h2>Гравці</h2>
@@ -83,6 +85,7 @@ export function renderPoker(screen, session, view, roomParam, escape) {
           <span><strong>${chips.format(player.balance)}</strong> · внесок ${chips.format(player.stake)}</span></li>`).join('')}</ul>
       </section>
       ${host ? `<section class="card"><h2>Керування роздачею</h2>
+        ${!view.complete ? '<button data-action="finish-round">Завершити раунд</button>' : ''}
         ${view.canAdvance ? '<button class="quiet" data-action="next-street">Наступне коло ставок</button>' : ''}
         ${view.complete && winners.length ? `<form id="poker-award" class="poker-raise">
           ${winners.length === 1 ? `<input type="hidden" name="winner" value="${winners[0].id}">` : `
@@ -93,15 +96,32 @@ export function renderPoker(screen, session, view, roomParam, escape) {
             </select>`}
           <button>${pot ? (winners.length === 1 ? 'Віддати банк · ' + escape(winners[0].name) : 'Віддати банк') : 'Нова роздача'}</button>
         </form>` : ''}
+        <details id="edit-stakes" class="poker-raise" ${editingStakes ? 'open' : ''}>
+          <summary>Редагувати ставки</summary>
+          <p>Зміни суму, яку гравець вніс у поточному колі.</p>
+          ${players.map(player => {
+            const max = !view.complete && winners.includes(player)
+              ? view.maxRaiseTo
+              : player.balance + player.streetStake
+            return `<form class="poker-raise poker-bet-form" data-edit-stake="${player.id}">
+              <label for="stake-${player.id}">${escape(player.name)} · баланс ${chips.format(player.balance)}</label>
+              <input id="stake-${player.id}" name="amount" type="number" inputmode="numeric"
+                value="${player.streetStake}" min="0" max="${max}" step="1" required>
+              <button class="quiet">Зберегти</button>
+            </form>`
+          }).join('')}
+        </details>
         <button class="quiet poker-refund" data-action="refund">${pot ? 'Скасувати роздачу й повернути ставки' : 'Скасувати роздачу'}</button>
       </section>` : ''}`
   }
 
-  for (const { id, value, focused } of fields) {
+  for (const { id, value, original, focused } of fields) {
     if (!id) continue
     const field = screen.querySelector('#' + id)
     if (!field) continue
-    if (field.id !== 'target' || (Number(value) >= Number(field.min) && Number(value) <= Number(field.max))) {
+    const editableStake = field.name === 'amount' && field.form?.matches('[data-edit-stake]')
+    const validRaise = field.id !== 'target' || (Number(value) >= Number(field.min) && Number(value) <= Number(field.max))
+    if (validRaise && (!editableStake || original === field.defaultValue)) {
       field.value = value
     }
     if (focused) field.focus({ preventScroll: true })

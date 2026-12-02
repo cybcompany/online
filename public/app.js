@@ -185,6 +185,12 @@ screen.addEventListener('submit', event => {
       } else if (form.id === 'poker-raise') {
         const { hand, street, price } = view
         await api(session.code + '/action', { type: 'raise', target: Number(fields.target), hand, street, price })
+      } else if (form.matches('[data-edit-stake]')) {
+        const { hand, street } = view
+        await api(session.code + '/action', {
+          type: 'edit-stake', player: form.dataset.editStake, hand, street,
+          previous: Number(form.elements.amount.defaultValue), amount: Number(fields.amount)
+        })
       } else if (form.id === 'poker-award') {
         const { hand, street, pot } = view
         await api(session.code + '/action', { type: 'award', winner: fields.winner, hand, street, pot })
