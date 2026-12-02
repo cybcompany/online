@@ -18,7 +18,7 @@ function restorePokerRound(game) {
 function bettingState(game) {
   const active = game.players.filter(player => !player.folded && (player.balance || player.stake))
   const maxRaiseTo = active.length ? Math.min(...active.map(player => player.streetStake + player.balance)) : 0
-  const complete = active.length < 2 || active.every(player => player.streetStake === game.price &&
+  const complete = game.roundClosed || active.length < 2 || active.every(player => player.streetStake === game.price &&
     (player.acted || player.balance === 0))
   return { active, maxRaiseTo, complete }
 }
@@ -38,6 +38,7 @@ export function pokerView(game, token) {
     pot: game.pot,
     maxRaiseTo,
     complete,
+    roundClosed: Boolean(game.roundClosed),
     lastResult: game.lastResult,
     players: game.players.map(({ id, name, balance, stake, streetStake, folded, acted }) =>
       ({ id, name, balance, stake, streetStake, folded, acted }))
@@ -91,11 +92,47 @@ export function playPoker(game, token, body) {
   }
 
   if (!host) return 'Ця дія зараз недоступна.'
+  if (body.type === 'finish-round') {
+    if (complete) return 'Раунд уже завершено.'
+    game.roundClosed = true
+    return
+  }
+
+  if (body.type === 'edit-stake') {
+    const player = game.players.find(candidate => candidate.id === body.player)
+    if (!player) return 'Гравця не знайдено.'
+    if (body.previous !== player.streetStake) return 'Ставка гравця змінилася. Перевір суму.'
+    const limit = active.includes(player) && !complete
+      ? maxRaiseTo
+      : player.balance + player.streetStake
+    if (!Number.isSafeInteger(body.amount) || body.amount < 0 || body.amount > limit) {
+      return 'Введи цілу суму в межах доступного діапазону.'
+    }
+
+    const difference = body.amount - player.streetStake
+    if (!difference) return
+    player.streetStake = body.amount
+    player.stake += difference
+    player.balance -= difference
+    game.pot += difference
+
+    const price = Math.max(0, ...active.map(candidate => candidate.streetStake))
+    if (!complete && price !== game.price) {
+      for (const candidate of active) candidate.acted = false
+    } else if (!complete && active.includes(player)) {
+      player.acted = false
+    }
+    if (complete) game.roundClosed = true
+    game.price = price
+    return
+  }
+
   if (body.type === 'next-street') {
     if (!complete || active.length < 2 || !maxRaiseTo || active.some(player => !player.balance)) {
       return 'Наступне коло ставок зараз недоступне.'
     }
     game.street++
+    game.roundClosed = false
     game.price = 0
     for (const player of game.players) {
       player.streetStake = 0
@@ -120,5 +157,6 @@ export function playPoker(game, token, body) {
   game.pot = 0
   game.price = 0
   game.street = 1
+  game.roundClosed = false
   game.hand++
 }
