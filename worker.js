@@ -122,7 +122,7 @@ export class Room extends DurableObject {
           const name = clean(body.name, 28)
           if (!name) return fail('Введи своє ім’я.')
           game = {
-            poker: true, host: game.host, phase: 'lobby', pot: 0, hand: 1,
+            poker: true, host: game.host, phase: 'lobby', pot: 0, hand: 1, street: 1, price: 0,
             players: [pokerPlayer(name, game.host)]
           }
         }

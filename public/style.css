@@ -99,3 +99,8 @@ li strong{white-space:nowrap;color:var(--lime)}
 .results-legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-bottom:10px}
 .results-legend span{display:inline-flex;gap:5px;align-items:center;color:var(--status);font-size:.82rem}
 .results-legend span::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--status)}
+.poker-actions{display:flex;flex-wrap:wrap;gap:10px}
+.poker-actions button{flex:1}
+.poker-raise,.poker-refund{margin-top:14px}
+.poker-bet-form{grid-template-columns:minmax(0,1fr) auto}
+.poker-bet-form label{grid-column:1/-1}

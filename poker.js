@@ -1,24 +1,51 @@
 export const maxBudget = 1_000_000_000
 
 export function pokerPlayer(name, token = crypto.randomUUID()) {
-  return { id: crypto.randomUUID(), token, name, balance: 0, stake: 0 }
+  return { id: crypto.randomUUID(), token, name, balance: 0, stake: 0, streetStake: 0, folded: false, acted: false }
+}
+
+function restorePokerRound(game) {
+  if (game.street !== undefined) return
+  game.street = 1
+  game.price = 0
+  for (const player of game.players) {
+    player.streetStake = 0
+    player.folded = false
+    player.acted = game.pot > 0
+  }
+}
+
+function bettingState(game) {
+  const active = game.players.filter(player => !player.folded && (player.balance || player.stake))
+  const maxRaiseTo = active.length ? Math.min(...active.map(player => player.streetStake + player.balance)) : 0
+  const complete = active.length < 2 || active.every(player => player.streetStake === game.price &&
+    (player.acted || player.balance === 0))
+  return { active, maxRaiseTo, complete }
 }
 
 export function pokerView(game, token) {
+  restorePokerRound(game)
   const me = game.players.find(player => player.token === token)
+  const { active, maxRaiseTo, complete } = bettingState(game)
   return {
     host: token === game.host,
+    canAdvance: complete && active.length > 1 && active.every(player => player.balance > 0),
     me: me?.id,
     phase: game.phase,
-    startingBudget: game.startingBudget,
     hand: game.hand,
+    street: game.street,
+    price: game.price,
     pot: game.pot,
+    maxRaiseTo,
+    complete,
     lastResult: game.lastResult,
-    players: game.players.map(({ id, name, balance, stake }) => ({ id, name, balance, stake }))
+    players: game.players.map(({ id, name, balance, stake, streetStake, folded, acted }) =>
+      ({ id, name, balance, stake, streetStake, folded, acted }))
   }
 }
 
 export function playPoker(game, token, body) {
+  restorePokerRound(game)
   const host = token === game.host
   if (game.phase === 'lobby') {
     if (!host || body.type !== 'start') return 'Спочатку ведучий має почати гру.'
@@ -26,35 +53,72 @@ export function playPoker(game, token, body) {
     if (!Number.isSafeInteger(body.budget) || body.budget < 1 || body.budget > maxBudget) {
       return 'Введи цілий стартовий бюджет від 1 до 1 000 000 000.'
     }
-    game.startingBudget = body.budget
     for (const player of game.players) player.balance = body.budget
     game.phase = 'playing'
     return
   }
 
-  if (body.hand !== game.hand) return 'Ця роздача вже завершилася.'
-  if (body.type === 'bet') {
-    const player = game.players.find(candidate => candidate.token === token)
-    if (body.balance !== player.balance) return 'Твій баланс змінився. Перевір ставку.'
-    if (!Number.isSafeInteger(body.amount) || body.amount < 1 || body.amount > player.balance) {
-      return 'Введи цілу ставку від 1 до суми твого балансу.'
+  if (body.hand !== game.hand || body.street !== game.street) return 'Це коло ставок уже завершилося.'
+  const { active, complete, maxRaiseTo } = bettingState(game)
+  if (['check', 'call', 'raise', 'fold'].includes(body.type)) {
+    const player = active.find(candidate => candidate.token === token)
+    if (!player || !player.balance || player.acted || complete) return 'Ця дія зараз недоступна.'
+    if (body.price !== game.price) return 'Ставка за столом змінилася. Перевір суму.'
+    const due = game.price - player.streetStake
+    if (body.type === 'check' || body.type === 'fold') {
+      if (body.type === 'check' && due) return 'Чек зараз недоступний.'
+      player.acted = true
+      player.folded = body.type === 'fold'
+      return
     }
-    player.balance -= body.amount
-    player.stake += body.amount
-    game.pot += body.amount
+
+    let amount = due
+    if (body.type === 'raise') {
+      if (!Number.isSafeInteger(body.target) || body.target <= game.price || body.target > maxRaiseTo) {
+        return 'Вкажи нову ставку в межах доступного діапазону.'
+      }
+      amount = body.target - player.streetStake
+      game.price = body.target
+      for (const opponent of active) opponent.acted = false
+    }
+    if (amount <= 0 || amount > player.balance) return 'Кол зараз недоступний.'
+    player.balance -= amount
+    player.streetStake += amount
+    player.stake += amount
+    player.acted = true
+    game.pot += amount
     return
   }
 
-  if (!host || !['award', 'refund'].includes(body.type)) return 'Ця дія зараз недоступна.'
-  if (!game.pot || body.pot !== game.pot) return 'Банк змінився. Перевір суму перед підтвердженням.'
-  const winner = game.players.find(player => player.id === body.winner)
-  if (body.type === 'award' && !winner) return 'Обери переможця.'
+  if (!host) return 'Ця дія зараз недоступна.'
+  if (body.type === 'next-street') {
+    if (!complete || active.length < 2 || !maxRaiseTo || active.some(player => !player.balance)) {
+      return 'Наступне коло ставок зараз недоступне.'
+    }
+    game.street++
+    game.price = 0
+    for (const player of game.players) {
+      player.streetStake = 0
+      player.acted = false
+    }
+    return
+  }
+
+  if (!['award', 'refund'].includes(body.type)) return 'Ця дія зараз недоступна.'
+  if (body.pot !== game.pot) return 'Банк змінився. Перевір суму перед підтвердженням.'
+  const winner = active.find(player => player.id === body.winner)
+  if (body.type === 'award' && (!complete || !winner)) return 'Заверши коло ставок і обери переможця.'
   for (const player of game.players) {
     if (body.type === 'refund') player.balance += player.stake
     else if (player === winner) player.balance += game.pot
     player.stake = 0
+    player.streetStake = 0
+    player.folded = false
+    player.acted = false
   }
   game.lastResult = { winner: body.type === 'award' ? winner.name : null, amount: game.pot }
   game.pot = 0
+  game.price = 0
+  game.street = 1
   game.hand++
 }
