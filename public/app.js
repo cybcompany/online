@@ -1,12 +1,18 @@
+import { renderPoker } from './poker.js'
+
 const screen = document.querySelector('#screen')
 const error = document.querySelector('#error')
 const leave = document.querySelector('#leave')
 const roomParam = new URL(location.href).searchParams.get('room')
+const poker = screen.hasAttribute('data-poker')
+const gamePath = poker ? '/poker' : '/games'
+const apiRoot = poker ? '/api/poker/' : '/api/'
+const sessionKey = poker ? 'poker' : 'game'
 const escape = value => String(value).replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 })[char])
 
-let session = JSON.parse(sessionStorage.getItem('game') || 'null')
+let session = JSON.parse(sessionStorage.getItem(sessionKey) || 'null')
 if (roomParam && session?.code !== roomParam) session = null
 let socket
 let retry
@@ -15,7 +21,7 @@ let busy = false
 let refreshId = 0
 
 async function api(path, body) {
-  const response = await fetch('/api/' + path, {
+  const response = await fetch(apiRoot + path, {
     method: body === undefined ? 'GET' : 'POST',
     headers: { 'Content-Type': 'application/json', ...(session && { Authorization: session.token }) },
     body: body === undefined ? undefined : JSON.stringify(body)
@@ -27,8 +33,8 @@ async function api(path, body) {
 
 function enter(code, token) {
   session = { code, token }
-  sessionStorage.setItem('game', JSON.stringify(session))
-  history.replaceState(null, '', '/games?room=' + code)
+  sessionStorage.setItem(sessionKey, JSON.stringify(session))
+  history.replaceState(null, '', gamePath + '?room=' + code)
   connect()
   return refresh()
 }
@@ -46,7 +52,7 @@ async function refresh() {
 
 function connect() {
   if (!session) return
-  const address = new URL('/api/' + session.code + '/live', location.href)
+  const address = new URL(apiRoot + session.code + '/live', location.href)
   address.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
   socket = new WebSocket(address)
   socket.onopen = sync
@@ -71,13 +77,14 @@ function reset(home) {
     socket.onclose = null
     socket.close()
   }
-  sessionStorage.removeItem('game')
-  if (home) location.assign('/games')
+  sessionStorage.removeItem(sessionKey)
+  if (home) location.assign(gamePath)
   else render()
 }
 
 function render() {
   leave.hidden = !session
+  if (poker) return renderPoker(screen, session, view, roomParam, escape)
   const previousQuestion = screen.querySelector('textarea')
   const draft = previousQuestion?.value
   const editing = previousQuestion && document.activeElement === previousQuestion
@@ -169,6 +176,23 @@ screen.addEventListener('submit', event => {
     if (form.id === 'join') {
       const { token } = await api(fields.code + '/join', { name: fields.name })
       await enter(fields.code, token)
+    } else if (form.id === 'create-poker') {
+      const { code, token } = await api('create', { name: fields.name })
+      await enter(code, token)
+    } else if (poker) {
+      if (form.id === 'poker-start') {
+        await api(session.code + '/action', { type: 'start', budget: Number(fields.budget) })
+      } else if (form.id === 'poker-bet') {
+        const { balance } = view.players.find(player => player.id === view.me)
+        await api(session.code + '/action', { type: 'bet', amount: Number(fields.amount), hand: view.hand, balance })
+        const amount = screen.querySelector('#amount')
+        if (amount?.value === fields.amount) amount.value = ''
+      } else if (form.id === 'poker-award') {
+        await api(session.code + '/action', { type: 'award', winner: fields.winner, hand: view.hand, pot: view.pot })
+        const winner = screen.querySelector('#winner')
+        if (winner?.value === fields.winner) winner.value = ''
+      }
+      await refresh()
     } else {
       await api(session.code + '/action', { type: 'question', question: fields.question })
       const textarea = screen.querySelector('textarea')
@@ -189,6 +213,9 @@ screen.addEventListener('click', event => {
     } else if (type === 'copy') {
       await navigator.clipboard.writeText(location.href)
       button.textContent = 'Посилання скопійовано'
+    } else if (type === 'refund' && poker) {
+      await api(session.code + '/action', { type, hand: view.hand, pot: view.pot })
+      await refresh()
     } else {
       await api(session.code + '/action', { type, target: button.dataset.target, index: view.index })
       await refresh()
