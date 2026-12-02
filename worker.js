@@ -2,6 +2,7 @@ import { DurableObject } from 'cloudflare:workers'
 import QRCode from 'qrcode'
 import { handlePlanner } from './planner.js'
 import { playPoker, pokerPlayer, pokerView } from './poker.js'
+import { playBlackjack, blackjackPlayer, blackjackView } from './blackjack.js'
 
 const fail = (message, status = 400) => Response.json({ message }, { status })
 const clean = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : ''
@@ -28,14 +29,14 @@ export default {
       return env.ROOMS.getByName('planner:' + id).fetch(new Request(url.origin + '/planner/' + action + '/' + id, request))
     }
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request)
-    const poker = url.pathname.startsWith('/api/poker/')
-    const apiPath = poker ? url.pathname.slice('/api/poker'.length) : url.pathname.slice('/api'.length)
-    const roomName = code => poker ? 'poker:' + code : code
+    const table = url.pathname.match(/^\/api\/(poker|blackjack)\//)?.[1]
+    const apiPath = url.pathname.slice(table ? '/api/'.length + table.length : '/api'.length)
+    const roomName = code => table ? table + ':' + code : code
     if (apiPath === '/create' && request.method === 'POST') {
-      const createPath = url.origin + (poker ? '/poker-create' : '/create')
+      const createPath = url.origin + (table ? '/' + table + '-create' : '/create')
       for (let attempt = 0; attempt < 8; attempt++) {
         const code = String(100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000)
-        const result = await env.ROOMS.getByName(roomName(code)).fetch(poker
+        const result = await env.ROOMS.getByName(roomName(code)).fetch(table
           ? new Request(createPath, request.clone())
           : new Request(createPath, { method: 'POST' }))
         if (result.status === 409) continue
@@ -48,7 +49,7 @@ export default {
     const match = apiPath.match(/^\/(\d{6})\/(join|action|live|state|qr)$/)
     if (!match) return fail('Невідомий запит.', 404)
     if (match[2] === 'qr' && request.method === 'GET') {
-      const { modules } = QRCode.create(url.origin + (poker ? '/poker' : '/games') + '?room=' + match[1])
+      const { modules } = QRCode.create(url.origin + (table ? '/' + table : '/games') + '?room=' + match[1])
       const size = modules.size + 8
       const cells = []
       for (let row = 0; row < modules.size; row++) {
@@ -87,7 +88,9 @@ export class Room extends DurableObject {
       const game = await this.ctx.storage.get('game')
       if (!game) return fail('Кімнату не знайдено.', 404)
       if (token !== game.host && !game.players.some(p => p.token === token)) return fail('Сесія завершилася.', 403)
-      return Response.json(game.poker ? pokerView(game, token) : this.view(game, token), { headers: { 'Cache-Control': 'no-store' } })
+      const state = game.blackjack ? blackjackView(game, token)
+        : game.poker ? pokerView(game, token) : this.view(game, token)
+      return Response.json(state, { headers: { 'Cache-Control': 'no-store' } })
     }
     if (request.method !== 'POST') return fail('Метод недоступний.', 405)
     let body = {}
@@ -115,7 +118,7 @@ export class Room extends DurableObject {
     }
     return this.ctx.blockConcurrencyWhile(async () => {
       let game = await this.ctx.storage.get('game')
-      if (action === 'create' || action === 'poker-create') {
+      if (['create', 'poker-create', 'blackjack-create'].includes(action)) {
         if (game) return fail('Код зайнятий.', 409)
         game = { host: crypto.randomUUID(), phase: 'lobby', players: [], rounds: [], index: 0 }
         if (action === 'poker-create') {
@@ -124,6 +127,14 @@ export class Room extends DurableObject {
           game = {
             poker: true, host: game.host, phase: 'lobby', pot: 0, hand: 1, street: 1, price: 0,
             players: [pokerPlayer(name, game.host)]
+          }
+        }
+        if (action === 'blackjack-create') {
+          const name = clean(body.name, 28)
+          if (!name) return fail('Введи своє ім’я.')
+          game = {
+            blackjack: true, host: game.host, phase: 'lobby', round: 1, revision: 0,
+            players: [blackjackPlayer(name, game.host)]
           }
         }
         await this.ctx.storage.setAlarm(Date.now() + day)
@@ -138,15 +149,15 @@ export class Room extends DurableObject {
         if (!name) return fail('Введи своє ім’я.')
         if (game.players.some(p => p.name.toLowerCase() === name.toLowerCase())) return fail('Це ім’я вже зайняте.')
         if (game.players.length >= 40) return fail('Кімната заповнена.')
-        const player = game.poker
-          ? pokerPlayer(name)
+        const player = game.blackjack ? blackjackPlayer(name)
+          : game.poker ? pokerPlayer(name)
           : { id: crypto.randomUUID(), token: crypto.randomUUID(), name, questions: [], score: 0 }
         game.players.push(player)
         result = { token: player.token }
-      } else if (game.poker) {
+      } else if (game.poker || game.blackjack) {
         if (action !== 'action') return fail('Невідомий запит.', 404)
         if (!game.players.some(player => player.token === token)) return fail('Сесія завершилася.', 403)
-        const problem = playPoker(game, token, body)
+        const problem = game.blackjack ? playBlackjack(game, token, body) : playPoker(game, token, body)
         if (problem) return fail(problem, 409)
       } else {
         const player = game.players.find(p => p.token === token)

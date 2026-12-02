@@ -1,13 +1,16 @@
 import { renderPoker } from './poker.js'
+import { renderBlackjack } from './blackjack.js'
 
 const screen = document.querySelector('#screen')
 const error = document.querySelector('#error')
 const leave = document.querySelector('#leave')
 const roomParam = new URL(location.href).searchParams.get('room')
 const poker = screen.hasAttribute('data-poker')
-const gamePath = poker ? '/poker' : '/games'
-const apiRoot = poker ? '/api/poker/' : '/api/'
-const sessionKey = poker ? 'poker' : 'game'
+const blackjack = screen.hasAttribute('data-blackjack')
+const table = blackjack ? 'blackjack' : poker ? 'poker' : ''
+const gamePath = '/' + (table || 'games')
+const apiRoot = table ? '/api/' + table + '/' : '/api/'
+const sessionKey = table || 'game'
 const escape = value => String(value).replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 })[char])
@@ -84,6 +87,7 @@ function reset(home) {
 
 function render() {
   leave.hidden = !session
+  if (blackjack) return renderBlackjack(screen, session, view, roomParam, escape)
   if (poker) return renderPoker(screen, session, view, roomParam, escape)
   const previousQuestion = screen.querySelector('textarea')
   const draft = previousQuestion?.value
@@ -176,9 +180,18 @@ screen.addEventListener('submit', event => {
     if (form.id === 'join') {
       const { token } = await api(fields.code + '/join', { name: fields.name })
       await enter(fields.code, token)
-    } else if (form.id === 'create-poker') {
+    } else if (form.id === 'create-poker' || form.id === 'create-blackjack') {
       const { code, token } = await api('create', { name: fields.name })
       await enter(code, token)
+    } else if (blackjack) {
+      const type = form.dataset.blackjack
+      const { round, revision } = view
+      const player = view.players.find(player => player.id === view.me)
+      const fieldsForAction = type === 'start' ? { budget: Number(fields.budget) }
+        : type === 'bet' ? { amount: Number(fields.stake), previous: player.stake }
+          : { outcomes: fields }
+      await api(session.code + '/action', { type, round, revision, ...fieldsForAction })
+      await refresh()
     } else if (poker) {
       if (form.id === 'poker-start') {
         await api(session.code + '/action', { type: 'start', budget: Number(fields.budget) })
@@ -216,6 +229,13 @@ screen.addEventListener('click', event => {
     } else if (type === 'copy') {
       await navigator.clipboard.writeText(location.href)
       button.textContent = 'Посилання скопійовано'
+    } else if (blackjack) {
+      const { round, revision } = view
+      const action = type === 'withdraw'
+        ? { type: 'bet', amount: 0, previous: view.players.find(player => player.id === view.me).stake }
+        : { type }
+      await api(session.code + '/action', { ...action, round, revision })
+      await refresh()
     } else if (poker) {
       const { hand, street, pot, price } = view
       await api(session.code + '/action', { type, hand, street, pot, price })
