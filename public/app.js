@@ -8,7 +8,7 @@ const roomParam = new URL(location.href).searchParams.get('room')
 const poker = screen.hasAttribute('data-poker')
 const blackjack = screen.hasAttribute('data-blackjack')
 const table = blackjack ? 'blackjack' : poker ? 'poker' : ''
-const gamePath = '/' + (table || 'games')
+const gamePath = '/' + (table || 'who-from-us')
 const apiRoot = table ? '/api/' + table + '/' : '/api/'
 const sessionKey = table || 'game'
 const escape = value => String(value).replace(/[&<>"']/g, char => ({
@@ -180,21 +180,36 @@ screen.addEventListener('submit', event => {
     if (form.id === 'join') {
       const { token } = await api(fields.code + '/join', { name: fields.name })
       await enter(fields.code, token)
-    } else if (form.id === 'create-poker' || form.id === 'create-blackjack') {
-      const { code, token } = await api('create', { name: fields.name })
-      await enter(code, token)
+    } else if (form.matches('[data-rebuy]')) {
+      const extra = blackjack ? { round: view.round, revision: view.revision } : { hand: view.hand }
+      await api(session.code + '/action', { type: 'rebuy', player: form.dataset.rebuy, amount: Number(fields.amount), ...extra })
+      await refresh()
     } else if (blackjack) {
       const type = form.dataset.blackjack
       const { round, revision } = view
       const player = view.players.find(player => player.id === view.me)
-      const fieldsForAction = type === 'start' ? { budget: Number(fields.budget) }
-        : type === 'bet' ? { amount: Number(fields.stake), previous: player.stake }
-          : { outcomes: fields }
+      let fieldsForAction = {}
+      if (type === 'start') {
+        fieldsForAction = { budget: Number(fields.budget) }
+      } else if (type === 'bet') {
+        fieldsForAction = { amount: Number(fields.stake), previous: player.stake, ready: true }
+      } else if (type === 'settle') {
+        const outcomes = Object.fromEntries(
+          [...form.querySelectorAll('[data-outcome-player][aria-pressed="true"]')]
+            .map(btn => [btn.dataset.outcomePlayer, btn.dataset.outcomeValue])
+        )
+        fieldsForAction = { outcomes }
+      }
       await api(session.code + '/action', { type, round, revision, ...fieldsForAction })
       await refresh()
     } else if (poker) {
       if (form.id === 'poker-start') {
-        await api(session.code + '/action', { type: 'start', budget: Number(fields.budget) })
+        await api(session.code + '/action', {
+          type: 'start',
+          budget: Number(fields.budget),
+          smallBlind: Number(fields.smallBlind || 0),
+          bigBlind: Number(fields.bigBlind || 0)
+        })
       } else if (form.id === 'poker-raise') {
         const { hand, street, price } = view
         await api(session.code + '/action', { type: 'raise', target: Number(fields.target), hand, street, price })
@@ -206,7 +221,9 @@ screen.addEventListener('submit', event => {
         })
       } else if (form.id === 'poker-award') {
         const { hand, street, pot } = view
-        await api(session.code + '/action', { type: 'award', winner: fields.winner, hand, street, pot })
+        const winners = [...form.querySelectorAll('[data-winner-toggle][aria-pressed="true"]')]
+          .map(btn => btn.dataset.winnerToggle)
+        await api(session.code + '/action', { type: 'award', winners, hand, street, pot })
       }
       await refresh()
     } else {
@@ -218,7 +235,58 @@ screen.addEventListener('submit', event => {
   })
 })
 
+function syncRaiseValue(val) {
+  const input = screen.querySelector('#target')
+  const range = screen.querySelector('#target-range')
+  const btn = screen.querySelector('#raise-btn')
+  if (!input) return
+  const clamped = Math.max(Number(input.min), Math.min(Number(input.max), Number(val) || Number(input.min)))
+  input.value = clamped
+  if (range) range.value = clamped
+  if (btn) btn.textContent = (view?.price ? 'Рейз до ' : 'Ставка ') + new Intl.NumberFormat('uk-UA').format(clamped)
+}
+
+screen.addEventListener('input', event => {
+  if (event.target.id === 'target-range' || event.target.id === 'target') {
+    syncRaiseValue(event.target.value)
+  }
+})
+
 screen.addEventListener('click', event => {
+  const presetBtn = event.target.closest('[data-fill-budget], [data-raise-preset], [data-step], [data-winner-toggle], [data-add-chip], [data-set-stake], [data-outcome-player]')
+  if (presetBtn) {
+    if (presetBtn.dataset.fillBudget) {
+      const budget = screen.querySelector('#budget')
+      if (budget) budget.value = presetBtn.dataset.fillBudget
+    } else if (presetBtn.dataset.raisePreset) {
+      syncRaiseValue(presetBtn.dataset.raisePreset)
+    } else if (presetBtn.dataset.step) {
+      const input = screen.querySelector('#target')
+      if (input) syncRaiseValue(Number(input.value) + Number(presetBtn.dataset.step))
+    } else if (presetBtn.dataset.winnerToggle) {
+      const pressed = presetBtn.getAttribute('aria-pressed') === 'true'
+      presetBtn.setAttribute('aria-pressed', pressed ? 'false' : 'true')
+    } else if (presetBtn.dataset.addChip) {
+      const stake = screen.querySelector('#stake')
+      if (stake) stake.value = Math.min(Number(stake.max), (Number(stake.value) || 0) + Number(presetBtn.dataset.addChip))
+    } else if (presetBtn.dataset.setStake !== undefined) {
+      const stake = screen.querySelector('#stake')
+      if (stake) stake.value = presetBtn.dataset.setStake
+    } else if (presetBtn.dataset.outcomePlayer) {
+      const pid = presetBtn.dataset.outcomePlayer
+      for (const btn of screen.querySelectorAll(`[data-outcome-player="${pid}"]`)) {
+        btn.setAttribute('aria-pressed', btn === presetBtn ? 'true' : 'false')
+      }
+      const settleBtn = screen.querySelector('#bj-settle-btn')
+      if (settleBtn) {
+        const playersCount = new Set([...screen.querySelectorAll('[data-outcome-player]')].map(b => b.dataset.outcomePlayer)).size
+        const pickedCount = screen.querySelectorAll('[data-outcome-player][aria-pressed="true"]').length
+        settleBtn.disabled = pickedCount < playersCount
+      }
+    }
+    return
+  }
+
   const button = event.target.closest('button[data-action]')
   if (!button) return
   const type = button.dataset.action
@@ -231,8 +299,9 @@ screen.addEventListener('click', event => {
       button.textContent = 'Посилання скопійовано'
     } else if (blackjack) {
       const { round, revision } = view
-      const action = type === 'withdraw'
-        ? { type: 'bet', amount: 0, previous: view.players.find(player => player.id === view.me).stake }
+      const me = view.players.find(player => player.id === view.me)
+      const action = type === 'unready'
+        ? { type: 'bet', amount: me.stake, previous: me.stake, ready: false }
         : { type }
       await api(session.code + '/action', { ...action, round, revision })
       await refresh()

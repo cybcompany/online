@@ -49,7 +49,7 @@ export default {
     const match = apiPath.match(/^\/(\d{6})\/(join|action|live|state|qr)$/)
     if (!match) return fail('Невідомий запит.', 404)
     if (match[2] === 'qr' && request.method === 'GET') {
-      const { modules } = QRCode.create(url.origin + (table ? '/' + table : '/games') + '?room=' + match[1])
+      const { modules } = QRCode.create(url.origin + (table ? '/' + table : '/who-from-us') + '?room=' + match[1])
       const size = modules.size + 8
       const cells = []
       for (let row = 0; row < modules.size; row++) {
@@ -122,19 +122,16 @@ export class Room extends DurableObject {
         if (game) return fail('Код зайнятий.', 409)
         game = { host: crypto.randomUUID(), phase: 'lobby', players: [], rounds: [], index: 0 }
         if (action === 'poker-create') {
-          const name = clean(body.name, 28)
-          if (!name) return fail('Введи своє ім’я.')
           game = {
             poker: true, host: game.host, phase: 'lobby', pot: 0, hand: 1, street: 1, price: 0,
-            players: [pokerPlayer(name, game.host)]
+            dealerIndex: 0, turnIndex: 0, smallBlind: 0, bigBlind: 0,
+            players: []
           }
         }
         if (action === 'blackjack-create') {
-          const name = clean(body.name, 28)
-          if (!name) return fail('Введи своє ім’я.')
           game = {
             blackjack: true, host: game.host, phase: 'lobby', round: 1, revision: 0,
-            players: [blackjackPlayer(name, game.host)]
+            players: []
           }
         }
         await this.ctx.storage.setAlarm(Date.now() + day)
@@ -156,7 +153,7 @@ export class Room extends DurableObject {
         result = { token: player.token }
       } else if (game.poker || game.blackjack) {
         if (action !== 'action') return fail('Невідомий запит.', 404)
-        if (!game.players.some(player => player.token === token)) return fail('Сесія завершилася.', 403)
+        if (token !== game.host && !game.players.some(player => player.token === token)) return fail('Сесія завершилася.', 403)
         const problem = game.blackjack ? playBlackjack(game, token, body) : playPoker(game, token, body)
         if (problem) return fail(problem, 409)
       } else {
