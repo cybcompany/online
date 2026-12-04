@@ -3,23 +3,29 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#161521">
+<meta name="theme-color" content="#080808">
 <title>CYB Online</title>
 <link rel="stylesheet" href="/style.css">
 <script type="module">
   const room = new URLSearchParams(location.search).get('room')
-  if (room !== null) location.replace('/games' + location.search)
+  if (room !== null) location.replace('/who-from-us' + location.search)
 </script>
 </head>
 <body>
-<header><a href="/" class="brand"><span>↗</span> CYB Online</a></header>
+<header>
+  <a href="/" class="brand"><span>↗</span> CYB Online</a>
+  <nav class="site-nav" aria-label="Розділи сайту">
+    <a class="nav-link" href="/games">Ігри</a>
+    <a class="nav-link" href="/planner">Планувальник</a>
+  </nav>
+</header>
 <main>
   <section class="hero">
     <h1>Збирайтеся разом</h1>
     <p>Зіграйте з друзями або знайдіть день, коли всі зможуть зустрітися.</p>
   </section>
   <nav class="grid" aria-label="Розділи сайту">
-    <a class="card hub-link" href="/games"><span class="hub-icon" aria-hidden="true">?</span><h2>Ігри</h2><p>«Хто з нас?», «Покер» і «Блекджек»</p></a>
+    <a class="card hub-link" href="/games"><span class="hub-icon" aria-hidden="true">♠</span><h2>Ігри</h2><p>«Хто з нас?», «Покер» і «Блекджек»</p></a>
     <a class="card hub-link" href="/planner"><span class="hub-icon" aria-hidden="true">▦</span><h2>Планувальник</h2><p>Узгодьте дату зустрічі</p></a>
   </nav>
 </main>

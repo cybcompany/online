@@ -3,14 +3,45 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#161521">
-<title>Хто з нас? — гра для компанії</title>
+<meta name="theme-color" content="#080808">
+<title>Ігри — CYB Online</title>
 <link rel="stylesheet" href="/style.css">
-<script type="module" src="/app.js"></script>
+<script type="module">
+  const room = new URLSearchParams(location.search).get('room')
+  if (room !== null) location.replace('/who-from-us' + location.search)
+</script>
 </head>
 <body>
-<header><a href="/" class="brand"><span>?</span> Хто з нас?</a><button id="leave" class="quiet" hidden>Вийти</button></header>
-<main><nav aria-label="Ігри"><a class="header-link" href="/poker">Покер →</a> <a class="header-link" href="/blackjack">Блекджек →</a></nav><div id="screen"></div></main>
-<p id="error" role="alert"></p>
+<header>
+  <a href="/" class="brand"><span>↗</span> CYB Online</a>
+  <nav class="site-nav" aria-label="Розділи сайту">
+    <a class="nav-link" href="/games" aria-current="page">Ігри</a>
+    <a class="nav-link" href="/planner">Планувальник</a>
+  </nav>
+</header>
+<main>
+  <section class="hero">
+    <p class="kicker">Компанійські ігри</p>
+    <h1>Ігри</h1>
+    <p>Оберіть гру: для вечірки онлайн або обліку фішок за живим столом.</p>
+  </section>
+  <nav class="grid games-grid" aria-label="Список ігор">
+    <a class="card hub-link" href="/who-from-us">
+      <span class="hub-icon" aria-hidden="true">?</span>
+      <h2>Хто з нас?</h2>
+      <p>Питання, анонімні голоси та подіум переможців.</p>
+    </a>
+    <a class="card hub-link" href="/poker">
+      <span class="hub-icon" aria-hidden="true">♠</span>
+      <h2>Покер</h2>
+      <p>Облік фішок, блайндів, ставок і банку для гри живими картами.</p>
+    </a>
+    <a class="card hub-link" href="/blackjack">
+      <span class="hub-icon" aria-hidden="true">21</span>
+      <h2>Блекджек</h2>
+      <p>Швидкі ставки фішками та виплати для гри живими картами.</p>
+    </a>
+  </nav>
+</main>
 </body>
 </html>
