@@ -1,4 +1,7 @@
+import { emptyDay, slotsPerDay } from './public/planner-slots.js'
+
 const retention = 3 * 86_400_000
+const maxDays = 366
 const votePrefix = 'vote:'
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
 const json = (data, status = 200) => Response.json(data, {
@@ -23,7 +26,7 @@ async function readBody(request) {
       const { done, value } = await reader.read()
       if (done) return JSON.parse(raw + decoder.decode())
       size += value.length
-      if (size > 16_384) {
+      if (size > 48_000) {
         await reader.cancel()
         return null
       }
@@ -50,7 +53,7 @@ async function readVotes(storage, event) {
 
 function view(event, token, votes) {
   return {
-    title: event.title, expiresAt: event.expiresAt,
+    title: event.title, expiresAt: event.expiresAt, withTime: true,
     isHost: token === event.host, ownVote: votes.get(token) ?? null,
     participants: [...votes.values()]
   }
@@ -84,23 +87,28 @@ export async function handlePlanner(ctx, request, url) {
   if (!uuid.test(token)) return fail('Не вдалося визначити учасника.', 403)
   const name = typeof body.name === 'string' ? body.name.trim() : ''
   if (!name || name.length > 50) return fail('Введи ім’я до 50 символів.')
-  if (!body.choices || typeof body.choices !== 'object' || Array.isArray(body.choices)) {
-    return fail('Перевір доступність у календарі.')
-  }
-  const choices = Object.entries(body.choices)
-  if (choices.length > 366) return fail('Можна відмітити до 366 днів в одній відповіді.')
-  if (!choices.every(([date, status]) => validDate(date) && (status === 'yes' || status === 'maybe'))) {
-    return fail('Перевір доступність у календарі.')
-  }
   return ctx.storage.transaction(async storage => {
     const event = await storage.get('event')
     if (!event || event.expiresAt <= Date.now()) return fail('Подію не знайдено або минуло 3 доби.', 404)
+    const field = body.slots === undefined ? 'choices' : 'slots'
+    const availability = body[field]
+    if (!availability || typeof availability !== 'object' || Array.isArray(availability)) {
+      return fail('Перевір доступність у календарі.')
+    }
+    const days = Object.entries(availability)
+    if (days.length > maxDays) return fail('Можна відмітити до 366 днів в одній відповіді.')
+    const validDay = field === 'slots'
+      ? value => typeof value === 'string' && value.length === slotsPerDay && !/[^012]/.test(value)
+      : value => value === 'yes' || value === 'maybe'
+    if (!days.every(([date, value]) => validDate(date) && validDay(value))) {
+      return fail('Перевір доступність у календарі.')
+    }
     const votes = await readVotes(storage, event)
     const guests = votes.size - Number(votes.has(event.host))
     if (!votes.has(token) && token !== event.host && guests >= 100) {
       return fail('Подія досягла ліміту в 100 гостей.', 409)
     }
-    const vote = { name, choices: Object.fromEntries(choices) }
+    const vote = { name, [field]: Object.fromEntries(days.filter(([, value]) => value !== emptyDay)) }
     await storage.put(votePrefix + token, vote)
     votes.set(token, vote)
     return json(view(event, token, votes))
