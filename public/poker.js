@@ -1,5 +1,46 @@
 const chips = new Intl.NumberFormat('uk-UA')
 const streetNames = { 1: 'Префлоп', 2: 'Флоп', 3: 'Терн', 4: 'Рівер' }
+const pokerCombos = [
+  ['Роял-флеш', 'A K Q J 10 однієї масті'],
+  ['Стріт-флеш', '5 карт поспіль однієї масті'],
+  ['Каре', '4 карти одного рангу'],
+  ['Фул-хаус', 'Трійка + пара'],
+  ['Флеш', '5 карт однієї масті'],
+  ['Стріт', '5 карт поспіль різних мастей'],
+  ['Трійка (Сет)', '3 карти одного рангу'],
+  ['Дві пари', 'Дві пари одного рангу'],
+  ['Пара', '2 карти одного рангу'],
+  ['Старша карта', 'Найстарша карта в руці']
+]
+
+function pokerHostHint(view) {
+  if (view.phase === 'lobby') {
+    return 'Поділіться кодом або QR із гравцями. Після старту налаштуйте стеки та блайнди — карти роздаватимете наживо.'
+  }
+  if (view.phase === 'waiting') {
+    return 'Менше двох гравців мають фішки. Докупіть фішки у додаткових діях, щоб почати наступну роздачу.'
+  }
+  if (view.phase === 'showdown') {
+    return 'Шоудаун: попросіть гравців відкрити карти. Визначте найсильнішу комбінацію та оберіть переможця (або кількох при нічиїй).'
+  }
+  if (view.street === 1) return 'Префлоп: роздайте кожному гравцю по <strong>2 закриті карти</strong>. Блайнди вже списано автоматично.'
+  if (view.street === 2) return 'Флоп: викладіть на стіл перші <strong>3 відкриті карти</strong>.'
+  if (view.street === 3) return 'Терн: відкрийте <strong>4-ту карту</strong> на стіл.'
+  return 'Рівер: відкрийте <strong>5-ту (останню) карту</strong> на стіл.'
+}
+
+function renderPokerGuide(open) {
+  return `<details id="poker-guide" class="card guide-card" ${open ? 'open' : ''}>
+    <summary>Пам’ятка ведучого: старшинство комбінацій (від найсильнішої)</summary>
+    <ol class="combo-list">
+      ${pokerCombos.map(([name, desc], i) => `<li>
+        <span class="combo-rank">${i + 1}</span>
+        <span><strong>${name}</strong></span>
+        <span class="combo-cards">${desc}</span>
+      </li>`).join('')}
+    </ol>
+  </details>`
+}
 
 export function renderPoker(screen, session, view, roomParam, escape) {
   if (!session) {
@@ -34,6 +75,7 @@ export function renderPoker(screen, session, view, roomParam, escape) {
   const round = session.code + '/' + view.phase + '/' + view.hand + '/' + view.street
   const sameRound = screen.dataset.round === round
   const toolsOpen = sameRound && screen.querySelector('#host-tools')?.open
+  const guideOpen = sameRound && screen.querySelector('#poker-guide')?.open
   const selectedWinners = sameRound
     ? [...screen.querySelectorAll('[data-winner-toggle][aria-pressed="true"]')].map(el => el.dataset.winnerToggle)
     : []
@@ -50,6 +92,7 @@ export function renderPoker(screen, session, view, roomParam, escape) {
     screen.innerHTML = `
       <p class="kicker">${host ? 'Ведучий столу' : escape(me?.name || '')}</p>
       <h1>Покер · Лобі</h1>
+      ${host ? `<div class="host-hint"><span class="host-hint-icon" aria-hidden="true">!</span><p>${pokerHostHint(view)}</p></div>` : ''}
       ${host ? `<section class="card invite"><div><div>Код столу</div><div class="code">${session.code}</div>
         <button class="quiet" data-action="copy">Копіювати посилання</button></div>
         <img src="/api/poker/${session.code}/qr" alt="QR-код для входу за стіл"></section>` : ''}
@@ -104,6 +147,7 @@ export function renderPoker(screen, session, view, roomParam, escape) {
         }</div>` : ''}
       </section>
 
+      ${host ? `<div class="host-hint"><span class="host-hint-icon" aria-hidden="true">!</span><p>${pokerHostHint(view)}</p></div>` : ''}
       <section class="poker-seats" aria-label="Гравці за столом">
         ${players.map(player => {
           const isTurn = player.id === view.turnId
@@ -208,7 +252,8 @@ export function renderPoker(screen, session, view, roomParam, escape) {
           </div>
           <button class="quiet poker-refund" data-action="refund">${pot ? 'Скасувати роздачу й повернути ставки' : 'Скасувати роздачу'}</button>
         </details>
-      </section>` : ''}`
+      </section>
+      ${renderPokerGuide(guideOpen)}` : ''}`
   }
 
   for (const { id, value, original, focused } of fields) {

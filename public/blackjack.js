@@ -7,6 +7,29 @@ const outcomes = {
   blackjack: 'Блекджек (3:2)'
 }
 
+function blackjackHostHint(phase) {
+  if (phase === 'lobby') {
+    return 'Гравці приєднуються зі своїх телефонів. Ви керуєте столом як дилер і не граєте з цієї вкладки.'
+  }
+  if (phase === 'betting') {
+    return 'Зачекайте, поки гравці поставлять фішки та натиснуть «Готовий ✓». Стіл автоматично перейде до роздачі карт.'
+  }
+  return 'Роздайте кожному гравцю та собі по <strong>2 карти</strong> (одна карта дилера — відкрита). Дилер добирає карти до <strong>16 включно</strong> і зупиняється на <strong>17+</strong>.'
+}
+
+function renderBlackjackGuide(open) {
+  return `<details id="blackjack-guide" class="card guide-card" ${open ? 'open' : ''}>
+    <summary>Пам’ятка дилера: правила та виплати</summary>
+    <p class="guide-note"><strong>Цінність карт:</strong> 2–10 за номіналом; J, Q, K = 10; Туз (A) = 1 або 11.</p>
+    <ul class="payout-list">
+      <li><span><strong>Блекджек (3:2)</strong> — Туз + 10/J/Q/K з перших 2 карт</span><span class="combo-cards">×2.5 (+150%)</span></li>
+      <li><span><strong>Перемога (1:1)</strong> — ближче до 21, ніж дилер, або в дилера перебір</span><span class="combo-cards">×2 (+100%)</span></li>
+      <li><span><strong>Нічия (Push)</strong> — однакова сума очок із дилером</span><span class="combo-cards">×1 (повернення)</span></li>
+      <li><span><strong>Програш</strong> — перебір (&gt; 21) або менше очок, ніж у дилера</span><span class="combo-cards">0 (−100%)</span></li>
+    </ul>
+  </details>`
+}
+
 export function renderBlackjack(screen, session, view, roomParam, escape) {
   if (!session) {
     screen.innerHTML = `
@@ -40,6 +63,7 @@ export function renderBlackjack(screen, session, view, roomParam, escape) {
   const me = players.find(player => player.id === view.me)
   const roundKey = session.code + '/' + phase + '/' + round
   const sameRound = screen.dataset.blackjackRound === roundKey
+  const guideOpen = sameRound && screen.querySelector('#blackjack-guide')?.open
   const selectedOutcomes = sameRound
     ? Object.fromEntries(
         [...screen.querySelectorAll('[data-outcome-player][aria-pressed="true"]')]
@@ -54,6 +78,7 @@ export function renderBlackjack(screen, session, view, roomParam, escape) {
     screen.innerHTML = `
       <p class="kicker">${host ? 'Дилер (Ведучий)' : escape(me?.name || '')}</p>
       <h1>Блекджек · Лобі</h1>
+      ${host ? `<div class="host-hint"><span class="host-hint-icon" aria-hidden="true">!</span><p>${blackjackHostHint(phase)}</p></div>` : ''}
       ${host ? `<section class="card invite"><div><div>Код столу</div><div class="code">${session.code}</div>
         <button class="quiet" data-action="copy">Копіювати посилання</button></div>
         <img src="/api/blackjack/${session.code}/qr" alt="QR-код для входу за стіл"></section>` : ''}
@@ -87,6 +112,7 @@ export function renderBlackjack(screen, session, view, roomParam, escape) {
         </div>
       </section>
 
+      ${host ? `<div class="host-hint"><span class="host-hint-icon" aria-hidden="true">!</span><p>${blackjackHostHint(phase)}</p></div>` : ''}
       ${!host && me ? `<section class="card action-card ${betting && !me.ready ? 'my-turn' : ''}">
         <div class="action-head">
           <h2>Твій баланс · ${chips.format(me.balance)}</h2>
@@ -170,7 +196,8 @@ export function renderBlackjack(screen, session, view, roomParam, escape) {
           </form>
         `}
         ${bettors.length ? '<button class="quiet poker-refund" data-action="refund">Скасувати роздачу й повернути ставки</button>' : ''}
-      </section>` : ''}
+      </section>
+      ${renderBlackjackGuide(guideOpen)}` : ''}
 
       ${lastResults ? `<details class="card" open><summary>Попередня роздача</summary><ul>${lastResults.map(result => `<li>
         <span>${escape(result.name)} · ${outcomes[result.outcome]}</span><strong>${changes.format(result.change)}</strong></li>`).join('')}</ul></details>` : ''}`

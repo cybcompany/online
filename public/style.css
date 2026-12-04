@@ -1,16 +1,17 @@
-:root{color-scheme:dark;font:16px system-ui,sans-serif;background:#161521;color:#f8f4ff;--muted:#bfb8d1;--line:#423a56;--lime:#ddfa83;--lavender:#c6a9ff}
+:root{color-scheme:dark;font:16px system-ui,sans-serif;background:#161521;color:#f8f4ff;--muted:#bfb8d1;--line:#423a56;--lime:#ddfa83;--lavender:#c6a9ff;--surface:#242132;--surface-alt:#191624}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 75% 0%,#342456,transparent 58%)}
-header{max-width:1050px;margin:auto;padding:24px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
-.brand{font-size:1.15rem;font-weight:800;color:inherit;text-decoration:none;display:flex;gap:12px;align-items:center}
-.brand span{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:var(--lavender);color:#211432;transform:rotate(-8deg)}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 75% 0%,#342456,transparent 58%),radial-gradient(ellipse at 15% 100%,#241b3d,transparent 55%),#161521}
+header{max-width:1050px;margin:auto;padding:20px 24px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;border-bottom:1px solid #423a5644}
+.brand{font-size:1.15rem;font-weight:850;letter-spacing:-.02em;color:inherit;text-decoration:none;display:flex;gap:12px;align-items:center}
+.brand span{display:grid;place-items:center;width:36px;height:36px;border-radius:11px;background:var(--lavender);color:#211432;transform:rotate(-8deg);box-shadow:0 6px 16px #c6a9ff33;transition:transform .2s}
+.brand:hover span{transform:rotate(0deg) scale(1.04)}
 main,#error{max-width:800px;margin:auto;padding:24px}
 .hero{padding:clamp(18px,5vw,70px) 0 28px}
 h1{font-size:clamp(2.3rem,8vw,5rem);letter-spacing:-.07em;line-height:1.02;margin:10px 0 18px;overflow-wrap:anywhere}
 h2{margin:0 0 14px;font-size:1.3rem}
 p{line-height:1.55;color:var(--muted)}
 .kicker{color:var(--lavender);font-weight:750;text-transform:uppercase;font-size:.78rem;letter-spacing:.13em}
-.card{padding:clamp(16px,4vw,28px);background:#242132;border:1px solid var(--line);border-radius:22px;margin:14px 0}
+.card{padding:clamp(16px,4vw,28px);background:var(--surface);border:1px solid var(--line);border-radius:22px;margin:14px 0;box-shadow:0 12px 32px #00000038,inset 0 1px 0 #ffffff0d}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px}
 .grid .card{margin:0}
 form{display:grid;gap:12px}
@@ -162,3 +163,16 @@ input[type="range"]{padding:0;accent-color:var(--lime);background:transparent;bo
 .outcome-btn[aria-pressed="true"].outcome-push{background:#413121;border-color:#ffd197;color:#ffd197}
 .outcome-btn[aria-pressed="true"].outcome-win{background:#233a2c;border-color:#a9e8a5;color:#a9e8a5}
 .outcome-btn[aria-pressed="true"].outcome-blackjack{background:var(--lime);border-color:var(--lime);color:#1e2610}
+.host-hint{display:flex;gap:12px;align-items:flex-start;padding:14px 18px;border-radius:16px;background:linear-gradient(135deg,#2c2344,#211c33);border:1px solid var(--lavender);margin:14px 0}
+.host-hint-icon{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--lavender);color:#211432;font-weight:900;font-size:.9rem;flex-shrink:0}
+.host-hint p{margin:0;color:#f8f4ff;font-size:.95rem;line-height:1.45}
+.host-hint strong{color:var(--lime)}
+.guide-card summary{cursor:pointer;font-weight:750;color:var(--lavender);list-style-position:inside}
+.guide-card[open] summary{margin-bottom:12px}
+.combo-list,.payout-list{display:grid;gap:6px;margin:0}
+.combo-list li,.payout-list li{display:grid;grid-template-columns:28px 1fr auto;align-items:baseline;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:.9rem}
+.combo-list li:last-child,.payout-list li:last-child{border-bottom:0;padding-bottom:0}
+.combo-rank{display:grid;place-items:center;width:24px;height:24px;border-radius:7px;background:#30273f;color:var(--lavender);font-weight:800;font-size:.78rem}
+.combo-cards{color:var(--lime);font-size:.82rem;font-weight:650;text-align:right}
+.payout-list li{grid-template-columns:1fr auto}
+.guide-note{margin:0 0 10px;font-size:.9rem;color:var(--muted)}
