@@ -158,7 +158,43 @@ li strong{white-space:nowrap;color:var(--lime)}
 .calendar-day small{position:absolute;top:1px;right:3px;font-size:.65rem}
 .calendar-vote{display:grid;gap:12px;min-inline-size:0;margin:0;padding:0;border:0}
 .calendar-vote legend{padding:0;margin-bottom:8px;font-weight:700}
-#vote-calendar .calendar-day{touch-action:none;user-select:none}
+#vote-calendar[data-paint] .calendar-day{touch-action:none;user-select:none}
+.date-modes label{min-height:40px}
+.day-options{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;max-width:550px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-raised)}
+.day-options[hidden]{display:none}
+.day-options h3{margin:0;font-size:1rem}
+.day-options p{margin:3px 0 0;font-size:.85rem}
+#edit-day{min-height:40px;padding:6px 10px;border-color:var(--accent-soft);font-size:.85rem}
+.clock-label{display:inline-flex;align-items:center;gap:7px}
+.clock-icon{position:relative;display:inline-block;flex:0 0 auto;width:1em;height:1em;border:1.5px solid currentColor;border-radius:50%}
+.clock-icon::after{position:absolute;top:20%;left:calc(50% - .75px);width:32%;height:34%;border-left:1.5px solid currentColor;border-bottom:1.5px solid currentColor;content:""}
+#vote-calendar .calendar-day[data-current]{outline:2px solid var(--accent-soft);outline-offset:1px}
+.day-dialog{width:min(580px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding:clamp(12px,3vw,20px);border:1px solid var(--line-strong);border-radius:18px;background:var(--surface);color:var(--foreground)}
+.day-dialog[open]{display:grid;grid-template-rows:auto auto minmax(72px,1fr) auto auto;gap:10px}
+.day-dialog::backdrop{background:#000b;backdrop-filter:blur(3px)}
+body:has(.day-dialog[open]){overflow:hidden}
+.day-dialog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.day-dialog-head h3{margin:0;font-size:1.15rem}
+.day-dialog-head p{margin:4px 0 0;font-size:.82rem}
+.day-dialog-head button{flex:0 0 40px;min-height:40px;padding:0;font-size:1.3rem}
+.day-dialog .availability-options label{min-height:40px}
+.day-scroll{height:min(55dvh,440px);max-height:100%;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:12px;background:var(--surface-raised);scrollbar-gutter:stable}
+.day-timeline{user-select:none}
+.day-hour{display:grid;height:64px;grid-template-columns:64px minmax(0,1fr);padding-inline-end:8px}
+.day-hour>span,.day-end{padding:3px 4px 0 8px;color:var(--muted);font-size:.81rem;font-variant-numeric:tabular-nums;touch-action:pan-y}
+.day-hour-slots{display:grid;grid-template-rows:repeat(4,1fr);touch-action:none;cursor:crosshair}
+.day-hour button{display:block;min-height:0;padding:0 8px;border:0;border-top:1px solid var(--line);border-radius:0;background:var(--surface);color:var(--foreground);font-size:.68rem;text-align:left;cursor:inherit}
+.day-hour button:first-child{border-top-color:var(--line-strong)}
+.day-hour button[data-status=yes]{background:#225740;color:#d4ffeb;border-color:#225740}
+.day-hour button[data-status=maybe]{background:#624b20;color:#fff1c5;border-color:#624b20}
+.day-hour button[data-preview]{box-shadow:inset 3px 0 var(--foreground)}
+.day-hour button:focus-visible{position:relative;outline:2px solid var(--accent-soft);outline-offset:-2px}
+.day-end{padding-block:4px}
+.day-selection{margin:0;max-height:3.2em;overflow:auto;font-size:.85rem;font-variant-numeric:tabular-nums}
+.time-result{margin-top:8px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface-raised)}
+.time-result summary{cursor:pointer;padding:4px 0;font-variant-numeric:tabular-nums}
+.time-result summary>span{margin-inline-start:10px;color:var(--muted);font-size:.85rem}
+.time-result .result-groups{margin-top:8px}
 .result-hint{margin:12px 0}
 .results-calendar{max-width:none}
 .results-calendar .calendar-day{min-height:54px;padding:4px 2px 7px;align-content:center}
