@@ -2,19 +2,44 @@ const maxBudget = 1_000_000_000
 const payouts = new Map([['lose', 0], ['push', 1], ['win', 2], ['blackjack', 2.5]])
 
 export function blackjackPlayer(name, token = crypto.randomUUID()) {
-  return { id: crypto.randomUUID(), token, name, balance: 0, stake: 0, lastStake: 0, ready: false }
+  return { id: crypto.randomUUID(), token, name, balance: 0, stake: 0, lastStake: 0, ready: false, canDeal: true }
+}
+
+function pickNextDealer(game, fromIndex) {
+  if (game.players.length < 2) {
+    game.dealerIndex = -1
+    return
+  }
+  const start = fromIndex >= 0 ? fromIndex : -1
+  for (let i = 1; i <= game.players.length; i++) {
+    const idx = (start + i) % game.players.length
+    if (game.players[idx].canDeal !== false) {
+      game.dealerIndex = idx
+      return
+    }
+  }
+  game.dealerIndex = -1
+}
+
+function maybeStartResults(game) {
+  const eligible = game.players.filter((p, idx) => idx !== game.dealerIndex && p.balance + p.stake > 0)
+  if (eligible.length && eligible.every(p => p.stake > 0 && p.ready)) {
+    game.phase = 'results'
+  }
 }
 
 export function blackjackView(game, token) {
+  const dealer = game.dealerIndex >= 0 ? game.players[game.dealerIndex] : null
   return {
     host: token === game.host,
     me: game.players.find(player => player.token === token)?.id,
+    dealerId: dealer?.id ?? null,
     phase: game.phase,
     round: game.round,
     revision: game.revision,
     lastResults: game.lastResults,
-    players: game.players.map(({ id, name, balance, stake, lastStake, ready }) =>
-      ({ id, name, balance, stake, lastStake: lastStake || 0, ready: Boolean(ready) }))
+    players: game.players.map(({ id, name, balance, stake, lastStake, ready, canDeal }) =>
+      ({ id, name, balance, stake, lastStake: lastStake || 0, ready: Boolean(ready), canDeal: canDeal !== false }))
   }
 }
 
@@ -27,16 +52,57 @@ export function playBlackjack(game, token, body) {
       return 'Введи цілий стартовий бюджет від 1 до 1 000 000 000.'
     }
     for (const player of game.players) player.balance = body.budget
+    game.dealerIndex = -1
+    pickNextDealer(game, -1)
     game.phase = 'betting'
     return
   }
 
   if (body.round !== game.round) return 'Ця роздача вже завершилася.'
 
+  const currentDealer = game.dealerIndex >= 0 ? game.players[game.dealerIndex] : null
+  const isCurrentDealer = (currentDealer && currentDealer.token === token) || host
+
+  if (body.type === 'decline-dealer') {
+    if (game.phase !== 'betting') return 'Змінити дилера можна лише до початку роздачі.'
+    if (!currentDealer || currentDealer.token !== token) return 'Ти зараз не дилер.'
+    currentDealer.canDeal = false
+    currentDealer.balance += currentDealer.stake
+    currentDealer.stake = 0
+    currentDealer.ready = false
+    pickNextDealer(game, game.dealerIndex)
+    const nextDealer = game.dealerIndex >= 0 ? game.players[game.dealerIndex] : null
+    if (nextDealer && nextDealer.stake > 0) {
+      nextDealer.balance += nextDealer.stake
+      nextDealer.stake = 0
+      nextDealer.ready = false
+    }
+    maybeStartResults(game)
+    game.revision++
+    return
+  }
+
+  if (body.type === 'opt-in-dealer') {
+    const player = game.players.find(candidate => candidate.token === token)
+    if (!player) return 'Сесія завершилася.'
+    player.canDeal = true
+    if (game.dealerIndex === -1 && game.players.length >= 2 && game.phase === 'betting') {
+      game.dealerIndex = game.players.indexOf(player)
+      if (player.stake > 0) {
+        player.balance += player.stake
+        player.stake = 0
+        player.ready = false
+      }
+    }
+    game.revision++
+    return
+  }
+
   if (body.type === 'bet') {
     if (game.phase !== 'betting') return 'Прийом ставок закрито.'
     const player = game.players.find(candidate => candidate.token === token)
     if (!player) return 'Сесія завершилася.'
+    if (currentDealer === player) return 'Дилер не робить ставку в цій роздачі.'
     if (body.previous !== player.stake) return 'Твоя ставка змінилася. Перевір суму.'
     if (!Number.isSafeInteger(body.amount) || body.amount < 0 || body.amount > player.balance + player.stake) {
       return 'Введи цілу ставку в межах свого балансу.'
@@ -47,11 +113,7 @@ export function playBlackjack(game, token, body) {
     player.stake = body.amount
     player.ready = ready
     game.revision++
-
-    const active = game.players.filter(p => p.balance + p.stake > 0)
-    if (active.length && active.every(p => p.stake > 0 && p.ready)) {
-      game.phase = 'results'
-    }
+    maybeStartResults(game)
     return
   }
 
@@ -66,9 +128,10 @@ export function playBlackjack(game, token, body) {
     return
   }
 
-  if (!host) return 'Ця дія доступна лише ведучому.'
+  if (!isCurrentDealer) return 'Ця дія доступна лише дилеру або ведучому.'
 
   if (body.type === 'rebuy' && game.phase === 'betting') {
+    if (!host) return 'Докупити фішки може лише ведучий.'
     const player = game.players.find(candidate => candidate.id === body.player)
     if (!player) return 'Гравця не знайдено.'
     if (!Number.isSafeInteger(body.amount) || body.amount < 1 || body.amount > maxBudget) {
@@ -114,6 +177,7 @@ export function playBlackjack(game, token, body) {
     player.stake = 0
     player.ready = false
   }
+  pickNextDealer(game, game.dealerIndex)
   game.phase = 'betting'
   game.round++
   game.revision++
