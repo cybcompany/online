@@ -22,7 +22,7 @@ function pickNextDealer(game, fromIndex) {
 }
 
 function maybeStartResults(game) {
-  const eligible = game.players.filter((p, idx) => idx !== game.dealerIndex && p.balance + p.stake > 0)
+  const eligible = game.players.filter(player => player.balance + player.stake > 0)
   if (eligible.length && eligible.every(p => p.stake > 0 && p.ready)) {
     game.phase = 'results'
   }
@@ -67,17 +67,7 @@ export function playBlackjack(game, token, body) {
     if (game.phase !== 'betting') return 'Змінити дилера можна лише до початку роздачі.'
     if (!currentDealer || currentDealer.token !== token) return 'Ти зараз не дилер.'
     currentDealer.canDeal = false
-    currentDealer.balance += currentDealer.stake
-    currentDealer.stake = 0
-    currentDealer.ready = false
     pickNextDealer(game, game.dealerIndex)
-    const nextDealer = game.dealerIndex >= 0 ? game.players[game.dealerIndex] : null
-    if (nextDealer && nextDealer.stake > 0) {
-      nextDealer.balance += nextDealer.stake
-      nextDealer.stake = 0
-      nextDealer.ready = false
-    }
-    maybeStartResults(game)
     game.revision++
     return
   }
@@ -88,11 +78,6 @@ export function playBlackjack(game, token, body) {
     player.canDeal = true
     if (game.dealerIndex === -1 && game.players.length >= 2 && game.phase === 'betting') {
       game.dealerIndex = game.players.indexOf(player)
-      if (player.stake > 0) {
-        player.balance += player.stake
-        player.stake = 0
-        player.ready = false
-      }
     }
     game.revision++
     return
@@ -102,7 +87,6 @@ export function playBlackjack(game, token, body) {
     if (game.phase !== 'betting') return 'Прийом ставок закрито.'
     const player = game.players.find(candidate => candidate.token === token)
     if (!player) return 'Сесія завершилася.'
-    if (currentDealer === player) return 'Дилер не робить ставку в цій роздачі.'
     if (body.previous !== player.stake) return 'Твоя ставка змінилася. Перевір суму.'
     if (!Number.isSafeInteger(body.amount) || body.amount < 0 || body.amount > player.balance + player.stake) {
       return 'Введи цілу ставку в межах свого балансу.'
@@ -128,6 +112,7 @@ export function playBlackjack(game, token, body) {
     return
   }
 
+  if (body.type === 'settle' && !host) return 'Результати та виплати визначає лише ведучий.'
   if (!isCurrentDealer) return 'Ця дія доступна лише дилеру або ведучому.'
 
   if (body.type === 'rebuy' && game.phase === 'betting') {

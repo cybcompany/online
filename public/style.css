@@ -16,7 +16,6 @@
   --accent-soft:#ff7070;
   --lime:#5ee9b5;
   --lavender:#f4f4f5;
-  --grid-line:rgba(255,255,255,.035);
   background:var(--bg);
   color:var(--foreground);
 }
@@ -25,11 +24,7 @@ body{
   margin:0;
   min-height:100vh;
   background-color:var(--bg);
-  background-image:
-    radial-gradient(ellipse 65% 45% at 75% 0%,rgba(229,24,27,.16),transparent 70%),
-    linear-gradient(var(--grid-line) 1px,transparent 1px),
-    linear-gradient(90deg,var(--grid-line) 1px,transparent 1px);
-  background-size:100% 100%,48px 48px,48px 48px;
+  background-image:radial-gradient(ellipse 65% 45% at 75% 0%,rgba(229,24,27,.16),transparent 70%);
 }
 header{
   max-width:1050px;

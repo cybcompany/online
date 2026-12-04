@@ -37,7 +37,7 @@ export function renderBlackjack(screen, session, view, roomParam, escape) {
       <section class="hero">
         <p class="kicker">Живі карти · Онлайн-облік</p>
         <h1>Блекджек</h1>
-        <p>Роздавайте справжні карти за столом — дилер передається по колу, а ставки та виплати рахуються автоматично.</p>
+        <p>Роздавайте справжні карти за столом — дилер передається по колу, усі учасники можуть ставити фішки, а результати визначає ведучий.</p>
       </section>
       <div class="grid">
         <section class="card"><h2>Приєднатися як гравець</h2><form id="join">
@@ -48,7 +48,7 @@ export function renderBlackjack(screen, session, view, roomParam, escape) {
           <button>Сісти за стіл</button>
         </form></section>
         <section class="card"><h2>Ведучий столу</h2>
-          <p>Створіть кімнату на окремій вкладці: ведучий запускає гру й за потреби докуповує фішки, а дилер передається між гравцями по колу.</p>
+          <p>Створіть кімнату на окремій вкладці: ведучий запускає гру, визначає результати й за потреби докуповує фішки, а дилер передається між гравцями по колу.</p>
           <button data-action="create">Створити стіл</button>
         </section>
       </div>`
@@ -119,17 +119,15 @@ export function renderBlackjack(screen, session, view, roomParam, escape) {
 
       ${canControlDealer ? `<div class="host-hint"><span class="host-hint-icon" aria-hidden="true">!</span><p>${blackjackHostHint(phase, dealerLabel)}</p></div>` : ''}
 
-      ${!host && me ? `<section class="card action-card ${betting && !iAmDealer && !me.ready ? 'my-turn' : ''}">
+      ${!host && me ? `<section class="card action-card ${betting && !me.ready ? 'my-turn' : ''}">
         <div class="action-head">
           <h2>Твій баланс · ${chips.format(me.balance)}</h2>
-          <span>${iAmDealer ? 'Ти дилер у цій роздачі' : (me.stake > 0 ? `Ставка: ${chips.format(me.stake)}` : '')}</span>
+          <span>${iAmDealer ? 'Дилер · ' : ''}Ставка: ${chips.format(me.stake)}</span>
         </div>
-        ${iAmDealer ? `
-          <p class="turn-status">Ти роздаєш карти в цій роздачі та фіксуєш результати нижче.</p>
-          ${betting ? `<div class="dealer-actions-inline">
-            <button type="button" class="quiet btn-xs" data-action="decline-dealer">Відмовитись бути дилером</button>
-          </div>` : ''}
-        ` : betting ? (
+        ${iAmDealer && betting ? `<div class="dealer-actions-inline">
+          <button type="button" class="quiet btn-xs" data-action="decline-dealer">Відмовитись бути дилером</button>
+        </div>` : ''}
+        ${betting ? (
           me.ready
             ? `<p class="turn-status">Ставка <strong>${chips.format(me.stake)}</strong> підтверджена. Чекаємо інших гравців…</p>
                <div class="dealer-actions-inline">
@@ -155,7 +153,7 @@ export function renderBlackjack(screen, session, view, roomParam, escape) {
               : `<p>У тебе закінчилися фішки. Попроси ведучого про докуп.</p>
                  ${!me.canDeal ? '<div class="dealer-actions-inline"><button type="button" class="quiet btn-xs" data-action="opt-in-dealer">Можу бути дилером</button></div>' : ''}`
         ) : `
-          <p class="turn-status">${me.stake > 0 ? `Твоя ставка у грі: <strong>${chips.format(me.stake)}</strong>. Дилер внесе результат після роздачі.` : 'Ти пропускаєш цю роздачу.'}</p>
+          <p class="turn-status">${me.stake > 0 ? `Твоя ставка у грі: <strong>${chips.format(me.stake)}</strong>. Ведучий внесе результат після роздачі.` : 'Ти пропускаєш цю роздачу.'}</p>
           ${me.stake > 0 && me.balance >= me.stake ? `<button class="quiet" data-action="double">Подвоїти ставку (×2 → ${chips.format(me.stake * 2)})</button>` : ''}
         `}
       </section>` : ''}
@@ -169,13 +167,13 @@ export function renderBlackjack(screen, session, view, roomParam, escape) {
               <strong class="seat-name">${escape(player.name)}${player === me ? ' (ти)' : ''}</strong>
               <span class="seat-badges">
                 ${isD ? '<span class="badge badge-dealer" title="Дилер">D</span>' : ''}
-                ${!isD && betting && player.ready ? '<span class="badge badge-turn">Готовий</span>' : ''}
+                ${betting && player.ready ? '<span class="badge badge-turn">Готовий</span>' : ''}
               </span>
             </div>
             <div class="seat-stack">${chips.format(player.balance)}</div>
             <div class="seat-meta">
-              <span>${isD ? 'Дилер роздачі' : `Ставка: ${chips.format(player.stake)}`}</span>
-              <span>${isD ? 'Роздає' : player.stake > 0 ? (betting ? (player.ready ? '✓' : 'Обирає…') : 'У грі') : '—'}</span>
+              <span>Ставка: ${chips.format(player.stake)}</span>
+              <span>${player.stake > 0 ? (betting ? (player.ready ? '✓' : 'Обирає…') : 'У грі') : '—'}</span>
             </div>
           </article>`
         }).join('')}
@@ -196,12 +194,12 @@ export function renderBlackjack(screen, session, view, roomParam, escape) {
               </form>`).join('')}
             </div>
           </details>` : ''}
-        ` : `
+        ` : host ? `
           <form data-blackjack="settle" class="poker-raise">
             <p>Оберіть результат для кожного гравця:</p>
             ${bettors.map(player => `
               <div class="bj-player-outcome">
-                <div class="bj-player-label"><strong>${escape(player.name)}</strong> · ставка ${chips.format(player.stake)}</div>
+                <div class="bj-player-label"><strong>${escape(player.name)}${player.id === dealerId ? ' (дилер)' : ''}</strong> · ставка ${chips.format(player.stake)}</div>
                 <div class="outcome-grid">
                   ${Object.entries(outcomes).map(([value, label]) => `
                     <button type="button" class="quiet outcome-btn outcome-${value}"
@@ -213,7 +211,7 @@ export function renderBlackjack(screen, session, view, roomParam, escape) {
             `).join('')}
             <button id="bj-settle-btn" ${allPicked ? '' : 'disabled'}>Завершити роздачу й виплатити</button>
           </form>
-        `}
+        ` : '<p>Результати та виплати визначає ведучий.</p>'}
         ${bettors.length ? '<button class="quiet poker-refund" data-action="refund">Скасувати роздачу й повернути ставки</button>' : ''}
       </section>
       ${renderBlackjackGuide(guideOpen)}` : ''}
